@@ -1,7 +1,8 @@
 // Pure date and format math for the clock widget and its calendar panel.
 // Everything here is locale- and Qt-free so it can be unit tested under node
-// (test/shell.d/clock-test.sh); the QML owns month/weekday naming through
-// Qt.locale().
+// (tests/test_model.js); date and time strings the UI shows are rendered by
+// formatRu() below, against Russian names, because Qt.formatDate cannot take
+// both a custom pattern and a locale.
 
 var MS_PER_DAY = 86400000
 
@@ -434,12 +435,12 @@ function countdown(event, now) {
   var ms = start - ref
   if (ms <= 0) return ""
   var minutes = Math.round(ms / 60000)
-  if (minutes < 1) return "now"
-  if (minutes < 60) return "in " + minutes + "m"
+  if (minutes < 1) return "сейчас"
+  if (minutes < 60) return "через " + minutes + " мин"
   var hours = Math.round(minutes / 60)
-  if (hours < 24) return "in " + hours + "h"
+  if (hours < 24) return "через " + hours + " ч"
   var days = Math.round(hours / 24)
-  return "in " + days + "d"
+  return "через " + days + " дн"
 }
 
 // Stale if the last successful sync is older than `thresholdMin` minutes —
@@ -496,20 +497,20 @@ function calendarColor(calendars, calendarId) {
 
 // A short, human "synced Nm ago" / "auth needed" / "never synced" label.
 function syncStatusLabel(syncStatus, now) {
-  if (!syncStatus || syncStatus.state === "never") return "Never synced"
-  if (syncStatus.state === "auth") return "Auth expired — run: gws auth login --services calendar,tasks"
-  if (syncStatus.state === "error") return syncStatus.message || "Sync error"
+  if (!syncStatus || syncStatus.state === "never") return "Ещё не синхронизировано"
+  if (syncStatus.state === "auth") return "Авторизация истекла — выполните: gws auth login --services calendar,tasks"
+  if (syncStatus.state === "error") return syncStatus.message || "Ошибка синхронизации"
   var last = syncStatus.lastOk
-  if (!last) return "Synced"
+  if (!last) return "Синхронизировано"
   var ref = typeof now === "string" ? Date.parse(now) : now.getTime()
   var t = Date.parse(last)
-  if (isNaN(ref) || isNaN(t)) return "Synced"
+  if (isNaN(ref) || isNaN(t)) return "Синхронизировано"
   var mins = Math.max(0, Math.round((ref - t) / 60000))
-  if (mins < 1) return "Synced just now"
-  if (mins < 60) return "Synced " + mins + "m ago"
+  if (mins < 1) return "Синхронизировано только что"
+  if (mins < 60) return "Синхронизировано " + mins + " мин назад"
   var hours = Math.round(mins / 60)
-  if (hours < 24) return "Synced " + hours + "h ago"
-  return "Synced " + Math.round(hours / 24) + "d ago"
+  if (hours < 24) return "Синхронизировано " + hours + " ч назад"
+  return "Синхронизировано " + Math.round(hours / 24) + " дн назад"
 }
 
 // ---- Additional helpers for week/upcoming/task grouping (pill views) ----
@@ -533,21 +534,21 @@ function dayDistance(aKey, bKey) {
 function relativeDayLabel(key, todayKey) {
   var d = dayDistance(key, todayKey)
   if (isNaN(d)) return ""
-  if (d === 0) return "Today"
-  if (d === 1) return "Tomorrow"
-  if (d === -1) return "Yesterday"
+  if (d === 0) return "Сегодня"
+  if (d === 1) return "Завтра"
+  if (d === -1) return "Вчера"
   return ""
 }
 
 function overdueDueLabel(dueKey, todayKey) {
   var d = dayDistance(todayKey, dueKey)
   if (isNaN(d)) return ""
-  if (d === 0) return "today"
-  if (d === 1) return "yesterday"
-  if (d < 7) return d + "d ago"
+  if (d === 0) return "сегодня"
+  if (d === 1) return "вчера"
+  if (d < 7) return d + " дн назад"
   var w = Math.round(d / 7)
   if (w < 1) w = 1
-  return w + "w ago"
+  return w + " нед назад"
 }
 
 function overdueTasks(tasks, todayKey) {
@@ -767,9 +768,93 @@ function parseSyncInterval(value, fallback) {
 
 function syncIntervalLabel(minutes) {
   var n = parseSyncInterval(minutes, DEFAULT_SYNC_INTERVAL_MIN)
-  if (n < 60) return "Every " + n + " min"
-  if (n === 60) return "Every hour"
-  return "Every " + (n / 60) + "h"
+  if (n < 60) return "Каждые " + n + " мин"
+  if (n === 60) return "Каждый час"
+  return "Каждые " + (n / 60) + " ч"
+}
+
+// ---- Date and time formatting ---------------------------------------------
+//
+// Qt.formatDate(date, pattern, locale) does not exist: the only locale
+// overload in Qt 6 is formatDate(date, locale, formatType), which takes a
+// QLocale::FormatType (Short/Long/Narrow) and no pattern, while the
+// two-argument form renders day and month names in the C locale. Passing a
+// locale third therefore raises "Passing incompatible arguments to C++
+// functions" and the binding yields undefined. So patterns are applied here,
+// against Russian names, and the QML only displays the result.
+//
+// monthForm picks the month's case: "gen" (default) is the form that follows
+// a day number — "10 октября" — and "nom" is the standalone one — "Октябрь" —
+// used by headings that uppercase the result themselves.
+
+var RU_MONTHS_NOM = ["январь", "февраль", "март", "апрель", "май", "июнь",
+                     "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+var RU_MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня",
+                     "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+var RU_MONTHS_SHORT_NOM = ["янв", "фев", "мар", "апр", "май", "июн",
+                           "июл", "авг", "сен", "окт", "ноя", "дек"]
+var RU_MONTHS_SHORT_GEN = ["янв", "фев", "мар", "апр", "мая", "июн",
+                           "июл", "авг", "сен", "окт", "ноя", "дек"]
+// Indexed by Date.getDay(): Sunday first, like WEEKDAY_NAMES above.
+var RU_WEEKDAYS_LONG = ["воскресенье", "понедельник", "вторник", "среда",
+                        "четверг", "пятница", "суббота"]
+var RU_WEEKDAYS_SHORT = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"]
+
+function formatRu(date, pattern, monthForm) {
+  var d = date instanceof Date ? date : new Date(date)
+  if (!d || isNaN(d.getTime())) return ""
+  var pat = String(pattern === undefined || pattern === null ? "" : pattern)
+  var nom = monthForm === "nom"
+  var months = nom ? RU_MONTHS_NOM : RU_MONTHS_GEN
+  var monthsShort = nom ? RU_MONTHS_SHORT_NOM : RU_MONTHS_SHORT_GEN
+  var out = ""
+  var i = 0
+
+  function pad(n) { return n < 10 ? "0" + n : String(n) }
+
+  while (i < pat.length) {
+    var ch = pat.charAt(i)
+    // Qt literal rules: '' is a literal quote, and an opening quote with no
+    // closing one runs to the end of the format.
+    if (ch === "'") {
+      if (pat.charAt(i + 1) === "'") { out += "'"; i += 2; continue }
+      var close = pat.indexOf("'", i + 1)
+      if (close === -1) { out += pat.slice(i + 1); break }
+      out += pat.slice(i + 1, close)
+      i = close + 1
+      continue
+    }
+
+    var rest = pat.slice(i)
+    var token = ""
+    var value = ""
+    var hour = d.getHours()
+    if (rest.indexOf("yyyy") === 0) { token = "yyyy"; value = String(d.getFullYear()) }
+    else if (rest.indexOf("dddd") === 0) { token = "dddd"; value = RU_WEEKDAYS_LONG[d.getDay()] }
+    else if (rest.indexOf("MMMM") === 0) { token = "MMMM"; value = months[d.getMonth()] }
+    else if (rest.indexOf("yy") === 0) { token = "yy"; value = pad(d.getFullYear() % 100) }
+    else if (rest.indexOf("ddd") === 0) { token = "ddd"; value = RU_WEEKDAYS_SHORT[d.getDay()] }
+    else if (rest.indexOf("MMM") === 0) { token = "MMM"; value = monthsShort[d.getMonth()] }
+    else if (rest.indexOf("MM") === 0) { token = "MM"; value = pad(d.getMonth() + 1) }
+    else if (rest.indexOf("dd") === 0) { token = "dd"; value = pad(d.getDate()) }
+    else if (rest.indexOf("HH") === 0) { token = "HH"; value = pad(hour) }
+    else if (rest.indexOf("hh") === 0) { token = "hh"; value = pad(hour % 12 || 12) }
+    else if (rest.indexOf("mm") === 0) { token = "mm"; value = pad(d.getMinutes()) }
+    else if (rest.indexOf("ss") === 0) { token = "ss"; value = pad(d.getSeconds()) }
+    else if (rest.indexOf("AP") === 0) { token = "AP"; value = hour < 12 ? "AM" : "PM" }
+    else if (rest.indexOf("ap") === 0) { token = "ap"; value = hour < 12 ? "am" : "pm" }
+    else if (ch === "M") { token = "M"; value = String(d.getMonth() + 1) }
+    else if (ch === "d") { token = "d"; value = String(d.getDate()) }
+    else if (ch === "H") { token = "H"; value = String(hour) }
+    else if (ch === "h") { token = "h"; value = String(hour % 12 || 12) }
+    else if (ch === "m") { token = "m"; value = String(d.getMinutes()) }
+    else if (ch === "s") { token = "s"; value = String(d.getSeconds()) }
+
+    if (token === "") { out += ch; i += 1; continue }
+    out += value
+    i += token.length
+  }
+  return out
 }
 
 
@@ -838,6 +923,7 @@ if (typeof module !== "undefined") {
     SYNC_INTERVAL_OPTIONS: SYNC_INTERVAL_OPTIONS,
     DEFAULT_SYNC_INTERVAL_MIN: DEFAULT_SYNC_INTERVAL_MIN,
     parseSyncInterval: parseSyncInterval,
-    syncIntervalLabel: syncIntervalLabel
+    syncIntervalLabel: syncIntervalLabel,
+    formatRu: formatRu
   }
 }

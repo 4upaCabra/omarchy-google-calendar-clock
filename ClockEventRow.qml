@@ -48,7 +48,7 @@ Row {
     // would read as a same-day meeting. "+2d" fits the narrow time column and
     // needs no month name.
     text: {
-      var base = row.ev.allDay ? "all day" : Model.eventTimeRange(row.ev)
+      var base = row.ev.allDay ? "весь день" : Model.eventTimeRange(row.ev)
       if (!Model.eventSpansDays(row.ev)) return base
       var a = Model.keyToDate(row.ev.dateKey), b = Model.keyToDate(row.ev.endDateKey)
       var days = (a && b) ? Math.round((b - a) / 86400000) : 0
@@ -86,7 +86,7 @@ Row {
   PanelActionButton {
     anchors.verticalCenter: parent.verticalCenter
     iconText: "󰅂"
-    tooltipText: "Open in Calendar"
+    tooltipText: "Открыть в Календаре"
     foreground: row.foreground
     fontFamily: row.fontFamily
     onClicked: row.openRequested(row.ev)

@@ -52,7 +52,7 @@ Rectangle {
       visible: card.viewMode === "month" || card.viewMode === "week"
       width: parent.width
       spacing: Style.space(6)
-      Text { width: parent.width; text: Qt.formatDate(Model.keyToDate(card.selectedKey), "dddd, MMMM d").toUpperCase(); color: Qt.darker(card.foreground, 1.3); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
+      Text { width: parent.width; text: Model.formatRu(Model.keyToDate(card.selectedKey), "dddd, d MMMM").toUpperCase(); color: Qt.darker(card.foreground, 1.3); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
       Repeater {
         model: card.dayEvents
         ClockEventRow {
@@ -68,7 +68,7 @@ Rectangle {
       }
       Text {
         visible: card.dayEvents.length === 0 && card.dayTasks.length === 0
-        width: parent.width; text: "No events on this day."
+        width: parent.width; text: "Нет событий в этот день."
         color: Qt.darker(card.foreground, 1.8); font.family: card.fontFamily; font.pixelSize: Style.font.bodySmall; font.italic: true
       }
       // Due tasks on the selected day. Single-Text rows (no in-Row anchors)
@@ -90,13 +90,13 @@ Rectangle {
       visible: card.viewMode === "upcoming"
       width: parent.width
       spacing: Style.space(4)
-      Text { width: parent.width; text: "NEXT 14 DAYS — SUMMARY"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
+      Text { width: parent.width; text: "СЛЕДУЮЩИЕ 14 ДНЕЙ — ИТОГ"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
       Repeater {
         model: card.summary
         ClockEventRow {
           required property var modelData
           ev: modelData
-          dateSuffix: Qt.formatDate(Model.keyToDate(modelData.dateKey), "MMM d")
+          dateSuffix: Model.formatRu(Model.keyToDate(modelData.dateKey), "d MMM")
           foreground: card.foreground
           fontFamily: card.fontFamily
           dotColor: card.dotColor
@@ -111,7 +111,7 @@ Rectangle {
       visible: card.viewMode === "tasks"
       width: parent.width
       spacing: Style.space(4)
-      Text { width: parent.width; text: "TASKS — " + card.tasks.length + " TOTAL"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
+      Text { width: parent.width; text: "ЗАДАЧИ — " + card.tasks.length + " ВСЕГО"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
       Repeater {
         model: card.tasks.slice(0, 10)
         Row {
@@ -119,10 +119,10 @@ Rectangle {
           width: parent.width; spacing: Style.space(8)
           Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.status === "completed" ? "[x]" : "[ ]"; color: modelData.status === "completed" ? Qt.darker(card.foreground, 1.6) : Style.selectedStateColor(card.foreground, Color.accent); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.bold: true }
           Text { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 32 - 70); text: modelData.title; textFormat: Text.PlainText; color: modelData.status === "completed" ? Qt.darker(card.foreground, 1.6) : card.foreground; font.family: card.fontFamily; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight; font.strikeout: modelData.status === "completed" }
-          Text { anchors.verticalCenter: parent.verticalCenter; text: Model.taskDueDate(modelData) || "no due"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption }
+          Text { anchors.verticalCenter: parent.verticalCenter; text: Model.taskDueDate(modelData) || "без срока"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption }
         }
       }
-      Text { visible: card.tasks.length > 10; width: parent.width; text: "+" + (card.tasks.length - 10) + " more — switch to TASKS tab for full list"; color: Qt.darker(card.foreground, 1.6); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.italic: true }
+      Text { visible: card.tasks.length > 10; width: parent.width; text: "+" + (card.tasks.length - 10) + " ещё — откройте вкладку ЗАДАЧИ для полного списка"; color: Qt.darker(card.foreground, 1.6); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.italic: true }
     }
   }
 }

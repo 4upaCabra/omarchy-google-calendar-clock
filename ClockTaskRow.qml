@@ -33,7 +33,7 @@ Rectangle {
     PanelActionButton {
       anchors.verticalCenter: parent.verticalCenter
       iconText: row.done ? "󰄳" : "󰄰"
-      tooltipText: row.done ? "Mark open [ ]" : "Complete [x]"
+      tooltipText: row.done ? "Снять отметку [ ]" : "Отметить выполненной [x]"
       foreground: row.done ? Qt.darker(row.foreground, 1.4) : Style.selectedStateColor(row.foreground, Color.accent)
       fontFamily: row.fontFamily
       onClicked: row.toggled(row.task)
@@ -43,14 +43,14 @@ Rectangle {
 
     Text { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 120); text: row.task.title; textFormat: Text.PlainText; color: row.done ? Qt.darker(row.foreground, 1.6) : row.foreground; font.family: row.fontFamily; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight; font.strikeout: row.done }
 
-    Text { anchors.verticalCenter: parent.verticalCenter; text: Model.taskDueDate(row.task) || "no due"; color: Qt.darker(row.foreground, 1.5); font.family: row.fontFamily; font.pixelSize: Style.font.caption }
+    Text { anchors.verticalCenter: parent.verticalCenter; text: Model.taskDueDate(row.task) || "без срока"; color: Qt.darker(row.foreground, 1.5); font.family: row.fontFamily; font.pixelSize: Style.font.caption }
 
     Item { width: Math.max(0, parent.width - (24 + 8 * 3 + 24 + 60) - (row.task.title.length * 6)); height: 1 }
 
     PanelActionButton {
       anchors.verticalCenter: parent.verticalCenter
       iconText: row.confirmingDelete ? "?" : "󰆴"
-      tooltipText: row.confirmingDelete ? "Click again to permanently delete" : "Delete task"
+      tooltipText: row.confirmingDelete ? "Нажмите ещё раз, чтобы удалить безвозвратно" : "Удалить задачу"
       hoverColor: Color.urgent
       foreground: row.foreground
       fontFamily: row.fontFamily

@@ -39,12 +39,12 @@ Column {
   readonly property string whenText: {
     if (!detail.ev) return ""
     // Same phrasing the agenda card uses for its day heading.
-    var day = Qt.formatDate(Model.keyToDate(detail.ev.dateKey), "dddd, MMMM d")
+    var day = Model.formatRu(Model.keyToDate(detail.ev.dateKey), "dddd, d MMMM")
     if (!Model.eventSpansDays(detail.ev))
       return detail.ev.allDay ? day + " · all day" : day + " · " + Model.eventTimeRange(detail.ev)
     // Multi-day: name both ends, or the reader has to guess which day the
     // closing time belongs to.
-    var endDay = Qt.formatDate(Model.keyToDate(detail.ev.endDateKey), "dddd, MMMM d")
+    var endDay = Model.formatRu(Model.keyToDate(detail.ev.endDateKey), "dddd, d MMMM")
     if (detail.ev.allDay) return day + "  →  " + endDay + " · all day"
     return day + " · " + Model.startTimeText(detail.ev) + "  →  " + endDay + " · " + Model.eventEndTimeText(detail.ev)
   }
@@ -72,7 +72,7 @@ Column {
       PanelActionButton {
         anchors.verticalCenter: parent.verticalCenter
         iconText: "󰅁"
-        tooltipText: "Back"
+        tooltipText: "Назад"
         foreground: detail.foreground
         fontFamily: detail.fontFamily
         onClicked: detail.back()
@@ -101,18 +101,18 @@ Column {
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(4)
       PanelActionButton {
-        iconText: "󰏫"; tooltipText: "Edit"
+        iconText: "󰏫"; tooltipText: "Изменить"
         foreground: detail.foreground; fontFamily: detail.fontFamily
         onClicked: detail.editRequested(detail.ev)
       }
       PanelActionButton {
-        iconText: "󰩹"; tooltipText: "Delete"
+        iconText: "󰩹"; tooltipText: "Удалить"
         foreground: detail.foreground; fontFamily: detail.fontFamily
         hoverColor: Color.urgent
         onClicked: detail.deleteRequested(detail.ev)
       }
       PanelActionButton {
-        iconText: "󰅂"; tooltipText: "Open in Calendar"
+        iconText: "󰅂"; tooltipText: "Открыть в Календаре"
         foreground: detail.foreground; fontFamily: detail.fontFamily
         onClicked: detail.openExternally(detail.ev)
       }
@@ -222,14 +222,14 @@ Column {
           }
         }
 
-        Field { label: "WHEN"; value: detail.whenText }
+        Field { label: "КОГДА"; value: detail.whenText }
 
         Field {
-          label: "WHERE"
+          label: "ГДЕ"
           value: detail.ev ? (detail.ev.location || "") : ""
           wrap: true
           actionIcon: "󰍎"
-          actionTooltip: "Open in Maps"
+          actionTooltip: "Открыть в Картах"
           onActionTriggered: detail.openLocation(detail.ev.location)
         }
 
@@ -238,19 +238,19 @@ Column {
           value: detail.ev ? (detail.ev.meetUrl || "") : ""
           wrap: true
           actionIcon: "󰕧"
-          actionTooltip: "Join meeting"
+          actionTooltip: "Подключиться к встрече"
           onActionTriggered: detail.openUrl(detail.ev.meetUrl)
         }
 
         Field {
-          label: "LINK"
+          label: "ССЫЛКА"
           value: detail.ev ? (detail.ev.htmlLink || "") : ""
           actionIcon: "󰏌"
-          actionTooltip: "Open in Google Calendar"
+          actionTooltip: "Открыть в Google Календаре"
           onActionTriggered: detail.openUrl(detail.ev.htmlLink)
         }
 
-        Field { label: "REPEATS"; value: (detail.ev && detail.ev.recurring) ? "Recurring event" : "" }
+        Field { label: "ПОВТОР"; value: (detail.ev && detail.ev.recurring) ? "Повторяющееся событие" : "" }
 
         PanelSeparator {
           width: parent.width

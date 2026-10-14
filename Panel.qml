@@ -78,7 +78,7 @@ Panel {
   property bool editingLife: false
 
   readonly property int weekStart: Model.normalizedWeekStart(setting("weekStartDay", null), Qt.locale().firstDayOfWeek)
-  readonly property var labelLocale: Qt.locale("en_US")
+  readonly property var labelLocale: Qt.locale("ru_RU")
   readonly property string nextWeekStartLabel: labelLocale.dayName(Model.toggledWeekStart(weekStart), Locale.LongFormat)
   readonly property var weekdays: Model.weekdayOrder(weekStart)
   readonly property var weeks: Model.monthGrid(viewYear, viewMonth, weekStart, todayKey)
@@ -207,8 +207,8 @@ Panel {
     return st === "auth" || st === "error"
   }
   readonly property string syncButtonTip: root.syncFailed
-    ? "Last sync failed — re-auth: gws auth login --services calendar,tasks"
-    : "Sync now"
+    ? "Сбой синхронизации — войдите снова: gws auth login --services calendar,tasks"
+    : "Синхронизировать"
   function runSync() {
     if (root.bar) root.bar.run("python3 " + shellQuote(syncPath) + " && omarchy-shell -q parm.clock refresh")
   }
@@ -426,7 +426,7 @@ Panel {
               Text {
                 id: heroDate
                 anchors.verticalCenter: parent.verticalCenter
-                text: Qt.formatDate(root.today, "MMMM d")
+                text: Model.formatRu(root.today, "d MMMM")
                 color: heroMouse.containsMouse ? Style.hoverStateColor(root.contentForeground, Color.accent) : root.contentForeground
                 font.family: root.contentFontFamily
                 font.pixelSize: 52
@@ -440,7 +440,7 @@ Panel {
               hoverEnabled: enabled
               cursorShape: Qt.PointingHandCursor
               onClicked: root.goToToday()
-              PanelToolTip { visible: heroMouse.containsMouse; text: "Back to today"; fontFamily: root.contentFontFamily }
+              PanelToolTip { visible: heroMouse.containsMouse; text: "Назад к сегодня"; fontFamily: root.contentFontFamily }
             }
           }
 
@@ -460,9 +460,9 @@ Panel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(10)
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "BORN"; color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
-                TextField { id: bornField; width: Style.space(70); anchors.verticalCenter: parent.verticalCenter; placeholderText: "year"; foreground: root.contentForeground; font.family: root.contentFontFamily; inputMethodHints: Qt.ImhDigitsOnly; Keys.onPressed: function(event) { root.handleLifeKey(event, expectancyField) } }
-                Text { anchors.verticalCenter: parent.verticalCenter; leftPadding: Style.space(6); text: "LIVE TO"; color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "ГОД РОЖД."; color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
+                TextField { id: bornField; width: Style.space(70); anchors.verticalCenter: parent.verticalCenter; placeholderText: "год"; foreground: root.contentForeground; font.family: root.contentFontFamily; inputMethodHints: Qt.ImhDigitsOnly; Keys.onPressed: function(event) { root.handleLifeKey(event, expectancyField) } }
+                Text { anchors.verticalCenter: parent.verticalCenter; leftPadding: Style.space(6); text: "ПРОЖИТЬ ДО"; color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
                 TextField { id: expectancyField; width: Style.space(60); anchors.verticalCenter: parent.verticalCenter; placeholderText: "90"; foreground: root.contentForeground; font.family: root.contentFontFamily; inputMethodHints: Qt.ImhDigitsOnly; Keys.onPressed: function(event) { root.handleLifeKey(event, bornField) } }
               }
               Text { id: yearLabel; visible: !root.editingLife; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: root.today.getFullYear(); color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
@@ -484,7 +484,7 @@ Panel {
               anchors.horizontalCenter: parent.horizontalCenter
               width: Math.max(Style.space(480), contentColumn.width - Style.space(80))
               height: Math.max(lifeLabel.implicitHeight, Style.space(10))
-              Text { id: lifeLabel; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "LIFE"; color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
+              Text { id: lifeLabel; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "ЖИЗНЬ"; color: Qt.darker(root.contentForeground, 1.5); font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall; font.letterSpacing: 1 }
               Text { id: lifePercent; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: root.lifeDonePercent + "%"; color: root.contentForeground; font.family: root.contentFontFamily; font.pixelSize: Style.font.bodySmall }
               Rectangle { anchors.left: lifeLabel.right; anchors.right: lifePercent.left; anchors.leftMargin: Style.space(12); anchors.rightMargin: Style.space(12); anchors.verticalCenter: parent.verticalCenter; height: Style.space(6); radius: Style.cornerRadius > 0 ? height / 2 : 0; color: Qt.rgba(root.contentForeground.r, root.contentForeground.g, root.contentForeground.b, 0.12)
                 Rectangle { width: Math.round(parent.width * root.lifeDone); height: parent.height; radius: parent.radius; color: Style.selectedStateColor(root.contentForeground, Color.accent); Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
@@ -637,9 +637,9 @@ Panel {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: Style.space(6)
             Button { iconText: "󰓦"; tooltipText: root.syncButtonTip; foreground: root.syncFailed ? Color.urgent : root.contentForeground; fontFamily: root.contentFontFamily; onClicked: root.runSync() }
-            Button { iconText: "󰐕"; tooltipText: "New event"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewEvent; onClicked: root.toggleNewEvent() }
-            Button { iconText: "󰄳"; tooltipText: "New task [ ]"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewTask; onClicked: root.toggleNewTask() }
-            Button { iconText: "󰒓"; tooltipText: "Settings"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.settingsVisible; onClicked: root.toggleSettings() }
+            Button { iconText: "󰐕"; tooltipText: "Новое событие"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewEvent; onClicked: root.toggleNewEvent() }
+            Button { iconText: "󰄳"; tooltipText: "Новая задача [ ]"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewTask; onClicked: root.toggleNewTask() }
+            Button { iconText: "󰒓"; tooltipText: "Настройки"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.settingsVisible; onClicked: root.toggleSettings() }
           }
 
           // ---- New event form
@@ -715,7 +715,7 @@ Panel {
               hoverEnabled: enabled
               cursorShape: Qt.PointingHandCursor
               onClicked: root.openRepoSyncHelp()
-              PanelToolTip { visible: parent.containsMouse; text: "Open sync help"; fontFamily: root.contentFontFamily }
+              PanelToolTip { visible: parent.containsMouse; text: "Открыть справку по синхронизации"; fontFamily: root.contentFontFamily }
             }
           }
         }

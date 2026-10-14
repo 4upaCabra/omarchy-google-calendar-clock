@@ -25,7 +25,7 @@ Column {
   // 30-minute slots; "" is the all-day choice and the reason a plain dropdown
   // works here — a free-text time field cannot express "no time at all".
   readonly property var timeOptions: {
-    var out = [{ label: "All day", value: "" }]
+    var out = [{ label: "Весь день", value: "" }]
     for (var i = 0; i < 48; i++) {
       var hh = Math.floor(i / 2), mm = (i % 2) * 30
       var v = (hh < 10 ? "0" : "") + hh + ":" + (mm === 0 ? "00" : "30")
@@ -34,7 +34,7 @@ Column {
     return out
   }
   readonly property bool editing: !!form.editingEvent
-  readonly property string heading: form.editing ? "EDIT EVENT" : "NEW EVENT"
+  readonly property string heading: form.editing ? "РЕДАКТИРОВАТЬ СОБЫТИЕ" : "НОВОЕ СОБЫТИЕ"
 
   width: parent.width
   spacing: Style.space(8)
@@ -109,7 +109,7 @@ Column {
       TextField {
         id: titleField
         width: parent.width
-        placeholderText: "Title — e.g. Lunch with team"
+        placeholderText: "Название — напр. Обед с командой"
         foreground: form.foreground
         font.family: form.fontFamily
         Keys.onPressed: function(event) { if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) form.commit(); else if (event.key === Qt.Key_Escape) form.cancelled() }
@@ -120,7 +120,7 @@ Column {
         spacing: Style.space(8)
         Text {
           anchors.top: parent.top; topPadding: Style.space(6)
-          width: Style.space(52); text: "STARTS"
+          width: Style.space(52); text: "НАЧАЛО"
           color: Qt.darker(form.foreground, 1.6); font.family: form.fontFamily
           font.pixelSize: Style.font.caption; font.letterSpacing: 1
         }
@@ -128,7 +128,7 @@ Column {
           id: startDate
           foreground: form.foreground; fontFamily: form.fontFamily
           todayKey: form.todayKey; weekStart: form.weekStart
-          placeholder: "Pick a day"
+          placeholder: "Выберите день"
           onPicked: if (endDate.value !== "" && endDate.value < startDate.value) endDate.setValue(startDate.value)
         }
         Dropdown {
@@ -153,7 +153,7 @@ Column {
         spacing: Style.space(8)
         Text {
           anchors.top: parent.top; topPadding: Style.space(6)
-          width: Style.space(52); text: "ENDS"
+          width: Style.space(52); text: "КОНЕЦ"
           color: Qt.darker(form.foreground, 1.6); font.family: form.fontFamily
           font.pixelSize: Style.font.caption; font.letterSpacing: 1
         }
@@ -161,7 +161,7 @@ Column {
           id: endDate
           foreground: form.foreground; fontFamily: form.fontFamily
           todayKey: form.todayKey; weekStart: form.weekStart
-          placeholder: "Same day"
+          placeholder: "Тот же день"
           minKey: startDate.value
         }
         Dropdown {
@@ -195,14 +195,14 @@ Column {
       TextField {
         id: locationField
         width: parent.width
-        placeholderText: "Location (optional)"
+        placeholderText: "Место (необязательно)"
         foreground: form.foreground
         font.family: form.fontFamily
       }
       Row {
         width: parent.width; spacing: Style.space(8)
-        Button { text: form.editing ? "Save" : "Add"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.commit() }
-        Button { text: "Cancel"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.cancelled() }
+        Button { text: form.editing ? "Сохранить" : "Добавить"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.commit() }
+        Button { text: "Отмена"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.cancelled() }
         Text { visible: form.errorText !== ""; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - Style.space(140)); text: form.errorText; textFormat: Text.PlainText; color: Color.urgent; font.family: form.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap; elide: Text.ElideRight }
       }
     }

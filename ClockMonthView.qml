@@ -28,7 +28,7 @@ Column {
   readonly property int cellSpacing: Style.space(2)
   readonly property int weekColumnWidth: Style.space(32)
   readonly property int gutterWidth: Style.space(14)
-  property var labelLocale: Qt.locale("en_US")
+  property var labelLocale: Qt.locale("ru_RU")
 
   signal selectDay(string key)
   signal stepMonth(int delta)
@@ -61,7 +61,7 @@ Column {
           color: weekStartMouse.containsMouse ? Style.hoverFillFor(view.foreground, Color.accent) : "transparent"
           Text { anchors.centerIn: parent; text: "W"; color: weekStartMouse.containsMouse ? Style.hoverStateColor(view.foreground, Color.accent) : Qt.darker(view.foreground, 1.9); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
           MouseArea { id: weekStartMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: view.toggleWeekStartRequested() }
-          PanelToolTip { visible: weekStartMouse.containsMouse; text: "Start weeks on " + view.nextWeekStartLabel; fontFamily: view.fontFamily }
+          PanelToolTip { visible: weekStartMouse.containsMouse; text: "Начало недели: " + view.nextWeekStartLabel; fontFamily: view.fontFamily }
         }
         Item { width: view.gutterWidth; height: Style.space(16) }
         Repeater {
@@ -105,9 +105,9 @@ Column {
       id: monthNav
       anchors.horizontalCenter: parent.horizontalCenter; y: Style.space(2)
       width: gridColumn.width; height: monthLabel.implicitHeight + Style.space(8)
-      Text { id: monthLabel; anchors.centerIn: parent; width: Style.space(150); horizontalAlignment: Text.AlignHCenter; text: Qt.formatDate(view.viewDate, "MMMM yyyy").toUpperCase(); color: Qt.darker(view.foreground, 1.4); font.family: view.fontFamily; font.pixelSize: Style.font.body; font.letterSpacing: 1 }
-      PanelActionButton { anchors.left: parent.left; anchors.leftMargin: -Style.space(8); anchors.verticalCenter: parent.verticalCenter; iconText: "󰅁"; tooltipText: "Previous month"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepMonth(-1) }
-      PanelActionButton { anchors.right: parent.right; anchors.rightMargin: -Style.space(8); anchors.verticalCenter: parent.verticalCenter; iconText: "󰅂"; tooltipText: "Next month"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepMonth(1) }
+      Text { id: monthLabel; anchors.centerIn: parent; width: Style.space(150); horizontalAlignment: Text.AlignHCenter; text: Model.formatRu(view.viewDate, "MMMM yyyy", "nom").toUpperCase(); color: Qt.darker(view.foreground, 1.4); font.family: view.fontFamily; font.pixelSize: Style.font.body; font.letterSpacing: 1 }
+      PanelActionButton { anchors.left: parent.left; anchors.leftMargin: -Style.space(8); anchors.verticalCenter: parent.verticalCenter; iconText: "󰅁"; tooltipText: "Предыдущий месяц"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepMonth(-1) }
+      PanelActionButton { anchors.right: parent.right; anchors.rightMargin: -Style.space(8); anchors.verticalCenter: parent.verticalCenter; iconText: "󰅂"; tooltipText: "Следующий месяц"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepMonth(1) }
     }
   }
 }

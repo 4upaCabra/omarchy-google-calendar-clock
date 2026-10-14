@@ -98,8 +98,8 @@ function testNextEventSkipsPast() {
 }
 
 function testCountdown() {
-  assert.strictEqual(Model.countdown(events[0], "2026-08-20T08:30:00+05:30"), "in 30m");
-  assert.strictEqual(Model.countdown(events[0], "2026-08-19T09:00:00+05:30"), "in 1d");
+  assert.strictEqual(Model.countdown(events[0], "2026-08-20T08:30:00+05:30"), "через 30 мин");
+  assert.strictEqual(Model.countdown(events[0], "2026-08-19T09:00:00+05:30"), "через 1 дн");
 }
 
 // ---- isStale --------------------------------------------------------------
@@ -159,9 +159,9 @@ function testCalendarColor() {
 
 function testSyncStatusLabel() {
   const now = "2026-08-20T18:05:00Z";
-  assert.strictEqual(Model.syncStatusLabel({ state: "ok", lastOk: "2026-08-20T18:00:00Z" }, now), "Synced 5m ago");
-  assert.strictEqual(Model.syncStatusLabel({ state: "never", lastOk: null }, now), "Never synced");
-  assert.strictEqual(Model.syncStatusLabel({ state: "auth", lastOk: null }, now), "Auth expired — run: gws auth login --services calendar,tasks");
+  assert.strictEqual(Model.syncStatusLabel({ state: "ok", lastOk: "2026-08-20T18:00:00Z" }, now), "Синхронизировано 5 мин назад");
+  assert.strictEqual(Model.syncStatusLabel({ state: "never", lastOk: null }, now), "Ещё не синхронизировано");
+  assert.strictEqual(Model.syncStatusLabel({ state: "auth", lastOk: null }, now), "Авторизация истекла — выполните: gws auth login --services calendar,tasks");
 }
 
 // ---- parseDateKey / dayDistance / relativeDayLabel / overdue helpers ------
@@ -184,18 +184,18 @@ function testDayDistance() {
 }
 
 function testRelativeDayLabel() {
-  assert.strictEqual(Model.relativeDayLabel("2026-08-20", "2026-08-20"), "Today");
-  assert.strictEqual(Model.relativeDayLabel("2026-08-21", "2026-08-20"), "Tomorrow");
-  assert.strictEqual(Model.relativeDayLabel("2026-08-19", "2026-08-20"), "Yesterday");
+  assert.strictEqual(Model.relativeDayLabel("2026-08-20", "2026-08-20"), "Сегодня");
+  assert.strictEqual(Model.relativeDayLabel("2026-08-21", "2026-08-20"), "Завтра");
+  assert.strictEqual(Model.relativeDayLabel("2026-08-19", "2026-08-20"), "Вчера");
   assert.strictEqual(Model.relativeDayLabel("2026-08-25", "2026-08-20"), "");
   assert.strictEqual(Model.relativeDayLabel("bad", "2026-08-20"), "");
 }
 
 function testOverdueDueLabel() {
-  assert.strictEqual(Model.overdueDueLabel("2026-08-19", "2026-08-20"), "yesterday");
-  assert.strictEqual(Model.overdueDueLabel("2026-08-17", "2026-08-20"), "3d ago");
-  assert.strictEqual(Model.overdueDueLabel("2026-08-06", "2026-08-20"), "2w ago");
-  assert.strictEqual(Model.overdueDueLabel("2026-08-20", "2026-08-20"), "today");
+  assert.strictEqual(Model.overdueDueLabel("2026-08-19", "2026-08-20"), "вчера");
+  assert.strictEqual(Model.overdueDueLabel("2026-08-17", "2026-08-20"), "3 дн назад");
+  assert.strictEqual(Model.overdueDueLabel("2026-08-06", "2026-08-20"), "2 нед назад");
+  assert.strictEqual(Model.overdueDueLabel("2026-08-20", "2026-08-20"), "сегодня");
 }
 
 function testOverdueTasks() {
@@ -419,8 +419,35 @@ function testSyncInterval() {
   assert.strictEqual(Model.parseSyncInterval(31, 15), 15);
   assert.strictEqual(Model.parseSyncInterval("60", 15), 60);
   assert.strictEqual(Model.parseSyncInterval("bad", 30), 30);
-  assert.strictEqual(Model.syncIntervalLabel(60), "Every hour");
+  assert.strictEqual(Model.syncIntervalLabel(60), "Каждый час");
   assert.deepStrictEqual(Model.SYNC_INTERVAL_OPTIONS, [5, 15, 30, 60, 120, 240]);
+}
+
+// Qt.formatDate cannot take both a custom pattern and a locale, so every
+// date string the UI shows goes through Model.formatRu.
+function testFormatRu() {
+  const sat = new Date(2026, 9, 10, 14, 5, 7);
+  const thu = new Date(2026, 9, 8, 9, 0, 0);
+
+  assert.strictEqual(Model.formatRu(sat, "ddd, d MMM yyyy"), "сб, 10 окт 2026");
+  assert.strictEqual(Model.formatRu(sat, "dddd, d MMMM"), "суббота, 10 октября");
+  assert.strictEqual(Model.formatRu(sat, "MMMM yyyy", "nom").toUpperCase(), "ОКТЯБРЬ 2026");
+  assert.strictEqual(Model.formatRu(sat, "ddd").toUpperCase(), "СБ");
+  assert.strictEqual(Model.formatRu(sat, "HH:mm"), "14:05");
+  assert.strictEqual(Model.formatRu(sat, "dddd h:mm AP"), "суббота 2:05 PM");
+  assert.strictEqual(Model.formatRu(sat, "HH\n—\nmm"), "14\n—\n05");
+  assert.strictEqual(Model.formatRu(thu, "dddd, d MMMM"), "четверг, 8 октября");
+  assert.strictEqual(Model.formatRu(new Date(2026, 4, 5), "d MMM"), "5 мая");
+  assert.strictEqual(Model.formatRu(new Date(2026, 4, 5), "MMM", "nom"), "май");
+  assert.strictEqual(Model.formatRu(sat, "yyyy-MM-dd HH:mm"), "2026-10-10 14:05");
+  assert.strictEqual(Model.formatRu(sat, "d MMM, yyyy"), "10 окт, 2026");
+  assert.strictEqual(Model.formatRu(new Date(2026, 9, 10, 0, 0, 0), "h:mm AP"), "12:00 AM");
+  assert.strictEqual(Model.formatRu(sat, "dd MMM yy"), "10 окт 26");
+  // '' is a literal quote, and the bar's 'W'ww token is substituted first.
+  assert.strictEqual(Model.formatRu(sat, "d MMMM 'W'41 yyyy"), "10 октября W41 2026");
+  assert.strictEqual(Model.formatRu(sat, "''"), "'");
+  assert.strictEqual(Model.formatRu(undefined, "HH:mm"), "");
+  assert.strictEqual(Model.formatRu(sat, ""), "");
 }
 
 const tests = [
@@ -433,6 +460,7 @@ const tests = [
   testNormalizedAllDayEditUsesInclusiveEnd,
   testEventIndexKeepsDifferentCalendarsWithSameId,
   testSyncInterval,
+  testFormatRu,
   testEventIndex,
   testEventsForDateAllDayFirst,
   testTaskDueDate,

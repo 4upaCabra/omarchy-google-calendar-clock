@@ -31,7 +31,7 @@ Column {
   }
 
   PanelSeparator { width: parent.width; foreground: form.foreground }
-  Text { width: parent.width; text: "NEW TASK  [ ]"; color: Qt.darker(form.foreground, 1.4); font.family: form.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
+  Text { width: parent.width; text: "НОВАЯ ЗАДАЧА  [ ]"; color: Qt.darker(form.foreground, 1.4); font.family: form.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
   Rectangle {
     width: parent.width
     radius: Style.cornerRadius + 4
@@ -46,7 +46,7 @@ Column {
       TextField {
         id: titleField
         width: parent.width
-        placeholderText: "What needs doing?  [ ]"
+        placeholderText: "Что нужно сделать?  [ ]"
         foreground: form.foreground
         font.family: form.fontFamily
         Keys.onPressed: function(event) { if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) form.commit(); else if (event.key === Qt.Key_Escape) form.cancelled() }
@@ -59,7 +59,7 @@ Column {
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(128)
-          placeholderText: "due  YYYY-MM-DD"
+          placeholderText: "срок  YYYY-MM-DD"
           foreground: form.foreground
           font.family: form.fontFamily
           Keys.onPressed: function(event) { if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) form.commit(); else if (event.key === Qt.Key_Escape) form.cancelled() }
@@ -68,8 +68,8 @@ Column {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(6)
-          Button { text: "Cancel"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.cancelled() }
-          Button { id: addButton; text: "Add"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.commit() }
+          Button { text: "Отмена"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.cancelled() }
+          Button { id: addButton; text: "Добавить"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.commit() }
         }
       }
       Text { visible: form.errorText !== ""; width: parent.width; text: form.errorText; textFormat: Text.PlainText; color: Color.urgent; font.family: form.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap; elide: Text.ElideRight }

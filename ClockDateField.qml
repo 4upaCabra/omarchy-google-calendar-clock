@@ -16,7 +16,7 @@ Column {
   required property color foreground
   required property string fontFamily
   property string value: ""                 // "YYYY-MM-DD", "" when unset
-  property string placeholder: "Pick a date"
+  property string placeholder: "Выберите дату"
   property int weekStart: 0
   property string todayKey: ""
   property string minKey: ""                // days before this render disabled
@@ -72,7 +72,7 @@ Column {
       Text {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - Style.space(30)
-        text: field.value !== "" ? Qt.formatDate(Model.keyToDate(field.value), "ddd, d MMM yyyy") : field.placeholder
+        text: field.value !== "" ? Model.formatRu(Model.keyToDate(field.value), "ddd, d MMM yyyy") : field.placeholder
         color: field.value !== "" ? field.foreground : Qt.darker(field.foreground, 1.8)
         font.family: field.fontFamily
         font.pixelSize: Style.font.bodySmall
@@ -116,7 +116,7 @@ Column {
         }
         Text {
           anchors.centerIn: parent
-          text: Qt.formatDate(new Date(field.shownYear, field.shownMonth, 1), "MMMM yyyy").toUpperCase()
+          text: Model.formatRu(new Date(field.shownYear, field.shownMonth, 1), "MMMM yyyy", "nom").toUpperCase()
           color: Qt.darker(field.foreground, 1.2); font.family: field.fontFamily
           font.pixelSize: Style.font.caption; font.letterSpacing: 1
         }
@@ -136,7 +136,7 @@ Column {
             required property int index
             width: gridCol.width / 7
             horizontalAlignment: Text.AlignHCenter
-            text: Qt.formatDate(new Date(2026, 1, 1 + ((index + field.weekStart) % 7)), "ddd").charAt(0)
+            text: Model.formatRu(new Date(2026, 1, 1 + ((index + field.weekStart) % 7)), "ddd").charAt(0)
             color: Qt.darker(field.foreground, 1.7)
             font.family: field.fontFamily
             font.pixelSize: Style.font.caption - 1

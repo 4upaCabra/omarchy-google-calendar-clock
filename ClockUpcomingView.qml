@@ -25,7 +25,7 @@ Column {
   width: parent.width
   spacing: Style.space(6)
 
-  Text { width: parent.width; text: "UPCOMING — NEXT 14 DAYS"; color: Qt.darker(view.foreground, 1.4); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
+  Text { width: parent.width; text: "ПРЕДСТОЯЩИЕ — СЛЕДУЮЩИЕ 14 ДНЕЙ"; color: Qt.darker(view.foreground, 1.4); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
 
   Repeater {
     model: view.groups
@@ -34,7 +34,7 @@ Column {
       required property var modelData
       readonly property date keyDate: Model.keyToDate(modelData.key)
       width: parent.width; spacing: Style.space(4)
-      Text { width: parent.width; text: Qt.formatDate(group.keyDate, "dddd, MMMM d"); color: Qt.darker(view.foreground, 1.2); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.bold: true }
+      Text { width: parent.width; text: Model.formatRu(group.keyDate, "dddd, d MMMM"); color: Qt.darker(view.foreground, 1.2); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.bold: true }
       Repeater {
         model: group.modelData.events
         ClockEventRow {
@@ -54,7 +54,7 @@ Column {
   Text {
     visible: view.groups.length === 0
     width: parent.width
-    text: "No events in next 14 days."
+    text: "Нет событий на ближайшие 14 дней."
     color: Qt.darker(view.foreground, 1.8)
     font.family: view.fontFamily
     font.pixelSize: Style.font.bodySmall

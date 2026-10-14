@@ -30,9 +30,9 @@ Column {
       anchors.left: parent.left
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(10)
-      Text { text: "TASKS"; color: Qt.darker(view.foreground, 1.4); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
+      Text { text: "ЗАДАЧИ"; color: Qt.darker(view.foreground, 1.4); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
       Rectangle { width: Style.spacing.hairline; height: Style.space(10); color: Qt.rgba(view.foreground.r, view.foreground.g, view.foreground.b, 0.18); anchors.verticalCenter: parent.verticalCenter }
-      Text { text: "[ ] open  ·  [×] closed"; color: Qt.darker(view.foreground, 1.7); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 0.4 }
+      Text { text: "[ ] открытые  ·  [×] закрытые"; color: Qt.darker(view.foreground, 1.7); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 0.4 }
     }
     Row {
       anchors.right: parent.right
@@ -40,7 +40,7 @@ Column {
       spacing: Style.space(7)
       Text {
         anchors.verticalCenter: parent.verticalCenter
-        text: "closed"
+        text: "закрытые"
         color: view.showCompleted ? view.foreground : Qt.darker(view.foreground, 1.6)
         font.family: view.fontFamily
         font.pixelSize: Style.font.caption
@@ -72,7 +72,7 @@ Column {
   Text {
     visible: view.tasks.length === 0
     width: parent.width
-    text: "No tasks."
+    text: "Нет задач."
     color: Qt.darker(view.foreground, 1.8)
     font.family: view.fontFamily
     font.pixelSize: Style.font.bodySmall

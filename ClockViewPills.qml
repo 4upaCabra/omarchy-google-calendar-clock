@@ -32,10 +32,10 @@ Item {
     spacing: Style.space(2)
     Repeater {
       model: [
-        { mode: "month", label: "MONTH" },
-        { mode: "week", label: "WEEK" },
-        { mode: "upcoming", label: "UPCOMING" },
-        { mode: "tasks", label: "TASKS" }
+        { mode: "month", label: "МЕСЯЦ" },
+        { mode: "week", label: "НЕДЕЛЯ" },
+        { mode: "upcoming", label: "ПРЕДСТОЯЩИЕ" },
+        { mode: "tasks", label: "ЗАДАЧИ" }
       ]
       Rectangle {
         id: viewTab

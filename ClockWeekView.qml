@@ -39,7 +39,7 @@ Column {
     font.family: view.fontFamily
     font.pixelSize: view.dateFontToday
     font.bold: true
-    text: "88 · " + Qt.formatDate(Model.keyToDate((view.weekKeys && view.weekKeys.length) ? view.weekKeys[0] : view.todayKey), "MMM")
+    text: "88 · " + Model.formatRu(Model.keyToDate((view.weekKeys && view.weekKeys.length) ? view.weekKeys[0] : view.todayKey), "MMM", "nom")
   }
 
   signal selectDay(string key)
@@ -54,7 +54,7 @@ Column {
   Row {
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: Style.space(8)
-    PanelActionButton { iconText: "󰅁"; tooltipText: "Previous week"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepWeek(-1) }
+    PanelActionButton { iconText: "󰅁"; tooltipText: "Предыдущая неделя"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepWeek(-1) }
     Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       width: weekHeading.implicitWidth + Style.space(22)
@@ -68,8 +68,8 @@ Column {
         anchors.centerIn: parent
         text: view.headingParts
           ? "W" + view.headingParts.week
-            + " · " + Qt.formatDate(Model.keyToDate(view.headingParts.startKey), "MMM d")
-            + " – " + Qt.formatDate(Model.keyToDate(view.headingParts.endKey), "MMM d, yyyy")
+            + " · " + Model.formatRu(Model.keyToDate(view.headingParts.startKey), "d MMM")
+            + " – " + Model.formatRu(Model.keyToDate(view.headingParts.endKey), "d MMM, yyyy")
           : ""
         color: view.foreground
         font.family: view.fontFamily
@@ -78,12 +78,12 @@ Column {
         font.bold: true
       }
     }
-    PanelActionButton { iconText: "󰅂"; tooltipText: "Next week"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepWeek(1) }
+    PanelActionButton { iconText: "󰅂"; tooltipText: "Следующая неделя"; foreground: view.foreground; fontFamily: view.fontFamily; onClicked: view.stepWeek(1) }
     PanelActionButton {
       visible: !view.currentWeek
       anchors.verticalCenter: parent.verticalCenter
       iconText: "󰥔"
-      tooltipText: "Back to this week"
+      tooltipText: "Вернуться к этой неделе"
       foreground: view.foreground
       fontFamily: view.fontFamily
       onClicked: view.backToTodayRequested()
@@ -126,9 +126,9 @@ Column {
             width: view.railWidth
             spacing: Style.space(1)
             anchors.verticalCenter: parent.verticalCenter
-            Text { text: Qt.formatDate(dayCard.keyDate, "ddd").toUpperCase(); color: dayCard.isToday ? Style.selectedStateColor(view.foreground, Color.accent) : dayCard.isWeekend ? Qt.darker(view.foreground, 1.55) : Qt.darker(view.foreground, 1.3); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: dayCard.isToday || dayCard.isSelected }
-            Text { width: parent.width; elide: Text.ElideRight; text: Model.dayNum(dayCard.key) + " · " + Qt.formatDate(dayCard.keyDate, "MMM"); color: dayCard.isSelected ? Style.selectedStateColor(view.foreground, Color.accent) : view.foreground; font.family: view.fontFamily; font.pixelSize: dayCard.isToday ? view.dateFontToday : view.dateFontNormal; font.bold: dayCard.isToday || dayCard.isSelected }
-            Text { text: dayCard.isToday ? "Today" : Model.relativeDayLabel(dayCard.key, view.todayKey); color: dayCard.isToday ? Color.accent : Qt.darker(view.foreground, 1.7); font.family: view.fontFamily; font.pixelSize: Style.font.caption - 1; font.italic: true; visible: text !== "" }
+            Text { text: Model.formatRu(dayCard.keyDate, "ddd").toUpperCase(); color: dayCard.isToday ? Style.selectedStateColor(view.foreground, Color.accent) : dayCard.isWeekend ? Qt.darker(view.foreground, 1.55) : Qt.darker(view.foreground, 1.3); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: dayCard.isToday || dayCard.isSelected }
+            Text { width: parent.width; elide: Text.ElideRight; text: Model.dayNum(dayCard.key) + " · " + Model.formatRu(dayCard.keyDate, "MMM", "nom"); color: dayCard.isSelected ? Style.selectedStateColor(view.foreground, Color.accent) : view.foreground; font.family: view.fontFamily; font.pixelSize: dayCard.isToday ? view.dateFontToday : view.dateFontNormal; font.bold: dayCard.isToday || dayCard.isSelected }
+            Text { text: dayCard.isToday ? "Сегодня" : Model.relativeDayLabel(dayCard.key, view.todayKey); color: dayCard.isToday ? Color.accent : Qt.darker(view.foreground, 1.7); font.family: view.fontFamily; font.pixelSize: Style.font.caption - 1; font.italic: true; visible: text !== "" }
           }
 
           Rectangle { width: Style.spacing.hairline; height: dayRow.height; color: Qt.rgba(view.foreground.r, view.foreground.g, view.foreground.b, 0.10); anchors.verticalCenter: parent.verticalCenter }
@@ -151,7 +151,7 @@ Column {
                   Rectangle { width: Style.space(2); height: Style.space(12); radius: 1; anchors.verticalCenter: parent.verticalCenter; color: chip.chipColor }
                   Text {
                     width: Style.space(44); anchors.verticalCenter: parent.verticalCenter
-                    text: chip.modelData.allDay ? "all day" : Model.startTimeText(chip.modelData)
+                    text: chip.modelData.allDay ? "весь день" : Model.startTimeText(chip.modelData)
                     color: Qt.darker(view.foreground, 1.45); font.family: view.fontFamily; font.pixelSize: Style.font.caption - 1; elide: Text.ElideRight
                   }
                   Text {
@@ -178,12 +178,12 @@ Column {
               visible: dayCard.evs.length > 3
               width: parent.width; height: Style.space(18); radius: Style.cornerRadius
               color: Qt.rgba(view.foreground.r, view.foreground.g, view.foreground.b, 0.06)
-              Text { anchors.centerIn: parent; text: "+" + (dayCard.evs.length - 3) + " more on " + Qt.formatDate(dayCard.keyDate, "ddd").toUpperCase(); color: Qt.darker(view.foreground, 1.6); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.italic: true }
+              Text { anchors.centerIn: parent; text: "+" + (dayCard.evs.length - 3) + " ещё · " + Model.formatRu(dayCard.keyDate, "ddd").toUpperCase(); color: Qt.darker(view.foreground, 1.6); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.italic: true }
             }
             Text {
               visible: dayCard.evs.length === 0
               width: parent.width
-              text: "— Free —"; color: Qt.darker(view.foreground, 2.0); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.italic: true; topPadding: Style.space(2)
+              text: "— Свободно —"; color: Qt.darker(view.foreground, 2.0); font.family: view.fontFamily; font.pixelSize: Style.font.caption; font.italic: true; topPadding: Style.space(2)
             }
           }
         }

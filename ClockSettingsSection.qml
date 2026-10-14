@@ -37,41 +37,41 @@ Column {
 
   PanelSeparator { width: parent.width; foreground: section.foreground }
 
-  Toggle { width: parent.width; label: "Task badge  [ ] N"; description: "Show 󰄳 N count on the clock"; checked: section.showTaskBadge; foreground: section.foreground; fontFamily: section.fontFamily; onClicked: section.changed({ showTaskBadge: !section.showTaskBadge }) }
+  Toggle { width: parent.width; label: "Счётчик задач  [ ] N"; description: "Показывать счётчик 󰄳 N на часах"; checked: section.showTaskBadge; foreground: section.foreground; fontFamily: section.fontFamily; onClicked: section.changed({ showTaskBadge: !section.showTaskBadge }) }
 
   Dropdown {
-    label: "Badge count"
+    label: "Что считать"
     value: section.badgeMode
     foreground: section.foreground
     fontFamily: section.fontFamily
     options: [
-      { value: "dueToday", label: "Due today" },
-      { value: "overdue", label: "Overdue + today" },
-      { value: "all", label: "All incomplete" }
+      { value: "dueToday", label: "На сегодня" },
+      { value: "overdue", label: "Просроченные + сегодня" },
+      { value: "all", label: "Все невыполненные" }
     ]
     onChanged: function(v) { section.changed({ badgeCount: v }) }
   }
 
   Dropdown {
-    label: "Sync interval"
+    label: "Интервал синхронизации"
     value: String(section.syncIntervalMin)
     foreground: section.foreground
     fontFamily: section.fontFamily
     options: [
-      { value: "5", label: "Every 5 min" },
-      { value: "15", label: "Every 15 min" },
-      { value: "30", label: "Every 30 min" },
-      { value: "60", label: "Every hour" },
-      { value: "120", label: "Every 2h" },
-      { value: "240", label: "Every 4h" }
+      { value: "5", label: "Каждые 5 мин" },
+      { value: "15", label: "Каждые 15 мин" },
+      { value: "30", label: "Каждые 30 мин" },
+      { value: "60", label: "Каждый час" },
+      { value: "120", label: "Каждые 2 ч" },
+      { value: "240", label: "Каждые 4 ч" }
     ]
     onChanged: function(v) { section.changed({ syncIntervalMin: parseInt(v, 10) }) }
   }
 
   Toggle {
     width: parent.width
-    label: "Show completed tasks [x]"
-    description: "Toggle slider for closed tasks"
+    label: "Показывать выполненные задачи [x]"
+    description: "Показывать закрытые задачи"
     checked: section.showCompletedTasks
     foreground: section.foreground
     fontFamily: section.fontFamily
