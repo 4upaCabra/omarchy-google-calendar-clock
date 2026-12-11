@@ -90,7 +90,7 @@ Column {
               foreground: view.foreground
               fontFamily: view.fontFamily
               dotColor: view.dotColor
-              onChosen: view.selectDay(key)
+              onChosen: function(key) { view.selectDay(key) }
             }
           }
         }

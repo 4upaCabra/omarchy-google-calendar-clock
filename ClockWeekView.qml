@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -147,23 +148,22 @@ Column {
                 width: parent.width; height: Style.space(22); radius: Style.cornerRadius
                 color: Qt.rgba(chipColor.r, chipColor.g, chipColor.b, 0.13)
                 border.width: Style.spacing.hairline; border.color: Qt.rgba(chipColor.r, chipColor.g, chipColor.b, 0.22)
-                Row {
+                RowLayout {
                   anchors.fill: parent; anchors.leftMargin: Style.space(6); anchors.rightMargin: Style.space(6); spacing: Style.space(6)
-                  Rectangle { width: Style.space(2); height: Style.space(12); radius: 1; anchors.verticalCenter: parent.verticalCenter; color: chip.chipColor }
+                  Rectangle { Layout.alignment: Qt.AlignVCenter; width: Style.space(2); height: Style.space(12); radius: 1; color: chip.chipColor }
                   Text {
-                    width: Style.space(44); anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter; Layout.preferredWidth: Style.space(44)
                     text: chip.modelData.allDay ? "весь день" : Model.startTimeText(chip.modelData)
                     color: Qt.darker(view.foreground, 1.45); font.family: view.fontFamily; font.pixelSize: Style.font.caption - 1; elide: Text.ElideRight
                   }
                   Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, parent.width - 2 - Style.space(6) - 44 - Style.space(6) - Style.space(12))
+                    Layout.alignment: Qt.AlignVCenter; Layout.fillWidth: true; Layout.minimumWidth: 0
                     text: chip.modelData.title
                     textFormat: Text.PlainText
                     color: view.foreground; font.family: view.fontFamily; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight
                   }
                   Text {
-                    anchors.verticalCenter: parent.verticalCenter; text: "↗"
+                    Layout.alignment: Qt.AlignVCenter; text: "↗"
                     color: Qt.darker(view.foreground, 1.7); font.family: view.fontFamily; font.pixelSize: Style.font.caption
                     // Its own hit area, so ↗ keeps going straight to Google while
                     // the rest of the chip opens the detail view.

@@ -13,6 +13,8 @@ Column {
   required property color foreground
   required property string fontFamily
   property string errorText: ""
+  property bool busy: false
+  property string localError: ""
 
   signal submitted(string title, string date, string start, string end, string endDate, string location, bool meet)
   signal cancelled()
@@ -54,6 +56,7 @@ Column {
 
   function openForEdit(ev) {
     form.editingEvent = ev
+    form.localError = ""
     titleField.text = ev.title || ""
     startDate.setValue(ev.dateKey || "")
     // The sync schema exposes all-day `end` as an inclusive display date;
@@ -69,6 +72,7 @@ Column {
 
   function open(defaultDate, defaultStart) {
     form.editingEvent = null
+    form.localError = ""
     titleField.text = ""
     startDate.setValue(defaultDate)
     endDate.clear()
@@ -80,8 +84,10 @@ Column {
   }
 
   function commit() {
+    if (form.busy) return
     var title = String(titleField.text).trim()
-    if (!title) { console.warn("parm.clock: empty title, abort"); return }
+    if (!title) { form.localError = "Введите название события"; return }
+    form.localError = ""
     form.submitted(
       title,
       startDate.value,
@@ -91,7 +97,6 @@ Column {
       String(locationField.text).trim(),
       meetSwitch.checked
     )
-    form.cancelled()
   }
 
   PanelSeparator { width: parent.width; foreground: form.foreground }
@@ -113,6 +118,7 @@ Column {
         placeholderText: "Название — напр. Обед с командой"
         foreground: form.foreground
         font.family: form.fontFamily
+        onTextChanged: form.localError = ""
         Keys.onPressed: function(event) { if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) form.commit(); else if (event.key === Qt.Key_Escape) form.cancelled() }
       }
       // ---- Starts
@@ -202,9 +208,9 @@ Column {
       }
       Row {
         width: parent.width; spacing: Style.space(8)
-        Button { text: form.editing ? "Сохранить" : "Добавить"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.commit() }
-        Button { text: "Отмена"; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.cancelled() }
-        Text { visible: form.errorText !== ""; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - Style.space(140)); text: form.errorText; textFormat: Text.PlainText; color: Commons.Color.urgent; font.family: form.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+        Button { text: form.busy ? "Сохранение…" : (form.editing ? "Сохранить" : "Добавить"); enabled: !form.busy; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.commit() }
+        Button { text: "Отмена"; enabled: !form.busy; foreground: form.foreground; fontFamily: form.fontFamily; onClicked: form.cancelled() }
+        Text { visible: (form.localError || form.errorText) !== ""; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - Style.space(160)); text: form.localError || form.errorText; textFormat: Text.PlainText; color: Commons.Color.urgent; font.family: form.fontFamily; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap; elide: Text.ElideRight }
       }
     }
   }

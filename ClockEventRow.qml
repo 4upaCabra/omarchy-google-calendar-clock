@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Ui
 import "Model.js" as Model
@@ -6,7 +7,7 @@ import "Model.js" as Model
 // One event line inside a list/card: colour bar, time, title (+ location or
 // date suffix), and an open-in-Calendar button. Pure function of `ev` plus
 // theme — the container decides visibility, calendars, and what opening does.
-Row {
+RowLayout {
   id: row
 
   required property var ev
@@ -23,36 +24,22 @@ Row {
   width: parent.width
   spacing: Style.space(8)
 
-  // Body clicks open the in-panel detail view. The trailing action button has
-  // its own handler and continues to open Google Calendar directly.
-  //
-  // A TapHandler rather than a MouseArea, because this component's root is a
-  // Row. A MouseArea is an Item, so anchors.fill on it is one of the anchors a
-  // Row forbids -- and Qt does not merely ignore it, it declines to lay the Row
-  // out at all:
-  //
-  //   Cannot specify left, right, horizontalCenter, fill or centerIn anchors
-  //   for items inside Row. Row will not function.
-  //
-  // Every event row then sizes to zero, so the selected-day list and the
-  // upcoming list render empty while the data behind them is intact. An input
-  // handler is not an Item and never joins the layout.
   TapHandler { onTapped: row.detailRequested(row.ev) }
 
-  Rectangle { width: Style.space(3); height: Style.space(14); radius: 1; anchors.verticalCenter: parent.verticalCenter; color: row.dotColor(row.ev) }
+  Rectangle { Layout.alignment: Qt.AlignVCenter; width: Style.space(3); height: Style.space(14); radius: 1; color: row.dotColor(row.ev) }
 
   Text {
-    width: row.timeWidth
-    anchors.verticalCenter: parent.verticalCenter
+    Layout.alignment: Qt.AlignVCenter
+    Layout.preferredWidth: row.timeWidth
     // The row now repeats on every day the event covers, so the range alone
-    // would read as a same-day meeting. "+2d" fits the narrow time column and
+    // would read as a same-day meeting. "+2 дн" fits the narrow time column and
     // needs no month name.
     text: {
       var base = row.ev.allDay ? "весь день" : Model.eventTimeRange(row.ev)
       if (!Model.eventSpansDays(row.ev)) return base
       var a = Model.keyToDate(row.ev.dateKey), b = Model.keyToDate(row.ev.endDateKey)
       var days = (a && b) ? Math.round((b - a) / 86400000) : 0
-      return days > 0 ? base + " +" + days + "d" : base
+      return days > 0 ? base + " +" + days + " дн" : base
     }
     color: Qt.darker(row.foreground, 1.4)
     font.family: row.fontFamily
@@ -62,8 +49,9 @@ Row {
 
   Column {
     visible: row.showLocation
-    anchors.verticalCenter: parent.verticalCenter
-    width: Math.max(0, parent.width - row.timeWidth - 3 - 8 * 4 - 28)
+    Layout.alignment: Qt.AlignVCenter
+    Layout.fillWidth: true
+    Layout.minimumWidth: 0
     spacing: 1
     // Google-controlled strings render as plain text — AutoText would let an
     // event title carry rich-text markup.
@@ -73,8 +61,9 @@ Row {
 
   Text {
     visible: !row.showLocation
-    anchors.verticalCenter: parent.verticalCenter
-    width: Math.max(0, parent.width - row.timeWidth - 3 - 8 * 3 - 28)
+    Layout.alignment: Qt.AlignVCenter
+    Layout.fillWidth: true
+    Layout.minimumWidth: 0
     text: row.dateSuffix !== "" ? row.ev.title + " · " + row.dateSuffix : row.ev.title
     textFormat: Text.PlainText
     color: row.foreground
@@ -84,7 +73,7 @@ Row {
   }
 
   PanelActionButton {
-    anchors.verticalCenter: parent.verticalCenter
+    Layout.alignment: Qt.AlignVCenter
     iconText: "󰅂"
     tooltipText: "Открыть в Календаре"
     foreground: row.foreground

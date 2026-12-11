@@ -14,6 +14,8 @@ Column {
   required property int syncIntervalMin
   required property var calendars
   required property var hiddenCalendars
+  required property var tasklists
+  required property var hiddenTasklists
   required property color foreground
   required property string fontFamily
 
@@ -35,9 +37,22 @@ Column {
     changed({ hiddenCalendars: arr })
   }
 
+  function isTasklistHidden(listId) { return hiddenTasklists.indexOf(listId) !== -1 }
+
+  function safeTasklistLabel(tl) {
+    return String((tl && (tl.title || tl.id)) || "").replace(/[<>]/g, "")
+  }
+
+  function toggleTasklist(listId) {
+    var arr = hiddenTasklists.slice()
+    var i = arr.indexOf(listId)
+    if (i === -1) arr.push(listId); else arr.splice(i, 1)
+    changed({ hiddenTasklists: arr })
+  }
+
   PanelSeparator { width: parent.width; foreground: section.foreground }
 
-  Toggle { width: parent.width; label: "Счётчик задач  [ ] N"; description: "Показывать счётчик 󰄳 N на часах"; checked: section.showTaskBadge; foreground: section.foreground; fontFamily: section.fontFamily; onClicked: section.changed({ showTaskBadge: !section.showTaskBadge }) }
+  Toggle { width: parent.width; label: "Счётчик задач"; description: "Показывать счётчик 󰄳 N на часах"; checked: section.showTaskBadge; foreground: section.foreground; fontFamily: section.fontFamily; onClicked: section.changed({ showTaskBadge: !section.showTaskBadge }) }
 
   Dropdown {
     label: "Что считать"
@@ -70,12 +85,23 @@ Column {
 
   Toggle {
     width: parent.width
-    label: "Показывать выполненные задачи [x]"
+    label: "Показывать выполненные задачи"
     description: "Показывать закрытые задачи"
     checked: section.showCompletedTasks
     foreground: section.foreground
     fontFamily: section.fontFamily
     onClicked: section.changed({ showCompletedTasks: !section.showCompletedTasks })
+  }
+
+  Text {
+    visible: section.calendars.length > 0
+    width: parent.width
+    text: "КАЛЕНДАРИ"
+    color: Qt.darker(section.foreground, 1.5)
+    font.family: section.fontFamily
+    font.pixelSize: Style.font.caption
+    font.letterSpacing: 1
+    font.bold: true
   }
 
   Repeater {
@@ -88,6 +114,30 @@ Column {
       foreground: section.foreground
       fontFamily: section.fontFamily
       onClicked: section.toggleCalendar(modelData.id)
+    }
+  }
+
+  Text {
+    visible: section.tasklists.length > 0
+    width: parent.width
+    text: "СПИСКИ ЗАДАЧ"
+    color: Qt.darker(section.foreground, 1.5)
+    font.family: section.fontFamily
+    font.pixelSize: Style.font.caption
+    font.letterSpacing: 1
+    font.bold: true
+  }
+
+  Repeater {
+    model: section.tasklists
+    Toggle {
+      required property var modelData
+      width: parent.width
+      label: section.safeTasklistLabel(modelData)
+      checked: !section.isTasklistHidden(modelData.id)
+      foreground: section.foreground
+      fontFamily: section.fontFamily
+      onClicked: section.toggleTasklist(modelData.id)
     }
   }
 }

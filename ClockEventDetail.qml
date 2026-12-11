@@ -42,11 +42,11 @@ Column {
     // Same phrasing the agenda card uses for its day heading.
     var day = Model.formatRu(Model.keyToDate(detail.ev.dateKey), "dddd, d MMMM")
     if (!Model.eventSpansDays(detail.ev))
-      return detail.ev.allDay ? day + " · all day" : day + " · " + Model.eventTimeRange(detail.ev)
+      return detail.ev.allDay ? day + " · весь день" : day + " · " + Model.eventTimeRange(detail.ev)
     // Multi-day: name both ends, or the reader has to guess which day the
     // closing time belongs to.
     var endDay = Model.formatRu(Model.keyToDate(detail.ev.endDateKey), "dddd, d MMMM")
-    if (detail.ev.allDay) return day + "  →  " + endDay + " · all day"
+    if (detail.ev.allDay) return day + "  →  " + endDay + " · весь день"
     return day + " · " + Model.startTimeText(detail.ev) + "  →  " + endDay + " · " + Model.eventEndTimeText(detail.ev)
   }
 
@@ -56,6 +56,10 @@ Column {
   signal openExternally(var ev)
   signal openUrl(string url)
   signal openLocation(string location)
+
+  property bool confirmingDelete: false
+  onEvChanged: { confirmingDelete = false; confirmDeleteTimer.stop() }
+  Timer { id: confirmDeleteTimer; interval: 3000; repeat: false; onTriggered: detail.confirmingDelete = false }
 
   width: parent.width
   spacing: Style.space(12)
@@ -107,10 +111,20 @@ Column {
         onClicked: detail.editRequested(detail.ev)
       }
       PanelActionButton {
-        iconText: "󰩹"; tooltipText: "Удалить"
+        iconText: detail.confirmingDelete ? "?" : "󰩹"
+        tooltipText: detail.confirmingDelete ? "Нажмите ещё раз, чтобы удалить событие" : "Удалить"
         foreground: detail.foreground; fontFamily: detail.fontFamily
         hoverColor: Commons.Color.urgent
-        onClicked: detail.deleteRequested(detail.ev)
+        onClicked: {
+          if (detail.confirmingDelete) {
+            detail.confirmingDelete = false
+            confirmDeleteTimer.stop()
+            detail.deleteRequested(detail.ev)
+          } else {
+            detail.confirmingDelete = true
+            confirmDeleteTimer.restart()
+          }
+        }
       }
       PanelActionButton {
         iconText: "󰅂"; tooltipText: "Открыть в Календаре"
@@ -155,7 +169,7 @@ Column {
 
         Text {
           width: parent.width
-          text: detail.ev ? (detail.ev.title || "(untitled)") : ""
+          text: detail.ev ? (detail.ev.title || "(без названия)") : ""
           textFormat: Text.PlainText
           color: detail.foreground
           font.family: detail.fontFamily

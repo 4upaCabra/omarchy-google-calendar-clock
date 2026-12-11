@@ -13,6 +13,7 @@ Commands:
               [--start HH:MM] [--end HH:MM] [--location <s>] [--meet]
     event-delete --calendar <id> --event <eventId>
     task-add --list <id> --title <t> [--due YYYY-MM-DD]
+    task-update --list <id> --task <taskId> [--title <t>] [--due YYYY-MM-DD]
     task-complete --list <id> --task <taskId> [--undo]
     task-delete --list <id> --task <taskId>
 
@@ -128,6 +129,9 @@ def _validate_args(args) -> int | None:
     elif args.command == "task-add":
         if args.due and parse_date(args.due) is None:
             return _fail("usage", "--due must be YYYY-MM-DD")
+    elif args.command == "task-update":
+        if args.due not in (None, "") and parse_date(args.due) is None:
+            return _fail("usage", "--due must be YYYY-MM-DD")
     return None
 
 
@@ -167,6 +171,12 @@ def _main(argv: list[str]) -> int:
     ta.add_argument("--list", required=True)
     ta.add_argument("--title", required=True)
     ta.add_argument("--due")
+
+    tu = sub.add_parser("task-update")
+    tu.add_argument("--list", required=True)
+    tu.add_argument("--task", required=True)
+    tu.add_argument("--title")
+    tu.add_argument("--due")
 
     tc = sub.add_parser("task-complete")
     tc.add_argument("--list", required=True)
@@ -230,6 +240,19 @@ def _main(argv: list[str]) -> int:
             if args.due:
                 body["due"] = f"{args.due}T00:00:00.000Z"
             gws_adapter.insert_task(args.list, body, gws_path=gws_path, expected_sha256=gws_sha256)
+
+        elif args.command == "task-update":
+            patch = {}
+            if args.title is not None:
+                patch["title"] = args.title
+            if args.due is not None:
+                patch["due"] = f"{args.due}T00:00:00.000Z" if args.due else None
+            if not patch:
+                return _fail("usage", "task-update needs at least one field to change")
+            gws_adapter.patch_task(
+                args.list, args.task, patch,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+            )
 
         elif args.command == "task-complete":
             gws_adapter.patch_task(

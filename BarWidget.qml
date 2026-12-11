@@ -23,7 +23,11 @@ BarWidget {
   // state is bound to stateFile below (bounded reader).
   readonly property bool showBadge: setting("showTaskBadge", true)
   readonly property string badgeMode: setting("badgeCount", "dueToday")
-  readonly property int badgeCount: Model.badgeCount(state.tasks, badgeMode, Model.keyForDate(displayDate))
+  readonly property var hiddenTasklists: {
+    var v = setting("hiddenTasklists", [])
+    return Array.isArray(v) ? v : []
+  }
+  readonly property int badgeCount: Model.badgeCount(Model.visibleTasks(state.tasks, hiddenTasklists), badgeMode, Model.keyForDate(displayDate))
   readonly property string badgeSuffix: (!vertical && showBadge && badgeCount > 0) ? "  󰄳 " + badgeCount : ""
 
   readonly property string configuredFormat: vertical
@@ -47,6 +51,7 @@ BarWidget {
 
   function refresh() {
     displayDate = new Date()
+    stateFile.reload()
     if (panelLoader.item && panelLoader.item.refresh) panelLoader.item.refresh()
   }
 
@@ -111,6 +116,7 @@ BarWidget {
   function injectPanel() {
     var target = panelLoader.item
     if (!target) return
+    if ("sharedStateFile" in target) target.sharedStateFile = stateFile
     if ("bar" in target) target.bar = root.bar
     if ("settings" in target) target.settings = root.settings
     if ("anchorItem" in target) target.anchorItem = button
@@ -142,8 +148,8 @@ BarWidget {
   Loader {
     id: panelLoader
     active: true
-    source: Qt.resolvedUrl("Panel.qml")
     visible: false
+    Component.onCompleted: panelLoader.setSource(Qt.resolvedUrl("Panel.qml"), { sharedStateFile: stateFile })
     onLoaded: {
       root.injectPanel()
       Qt.callLater(root.injectPanel)

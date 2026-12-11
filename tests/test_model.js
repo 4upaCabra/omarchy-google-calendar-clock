@@ -83,25 +83,6 @@ function testBadgeCompletedExcluded() {
   assert.strictEqual(Model.badgeCount(tasks, "all", "2026-08-20"), 3); // t4 is completed
 }
 
-// ---- nextEvent / countdown ------------------------------------------------
-
-function testNextEvent() {
-  const now = "2026-08-20T08:00:00+05:30";
-  const next = Model.nextEvent(events, now);
-  assert.strictEqual(next.id, "e1");
-}
-
-function testNextEventSkipsPast() {
-  const now = "2026-08-20T12:00:00+05:30";
-  const next = Model.nextEvent(events, now);
-  assert.strictEqual(next.id, "e3");
-}
-
-function testCountdown() {
-  assert.strictEqual(Model.countdown(events[0], "2026-08-20T08:30:00+05:30"), "через 30 мин");
-  assert.strictEqual(Model.countdown(events[0], "2026-08-19T09:00:00+05:30"), "через 1 дн");
-}
-
 // ---- isStale --------------------------------------------------------------
 
 function testIsStale() {
@@ -191,39 +172,6 @@ function testRelativeDayLabel() {
   assert.strictEqual(Model.relativeDayLabel("bad", "2026-08-20"), "");
 }
 
-function testOverdueDueLabel() {
-  assert.strictEqual(Model.overdueDueLabel("2026-08-19", "2026-08-20"), "вчера");
-  assert.strictEqual(Model.overdueDueLabel("2026-08-17", "2026-08-20"), "3 дн назад");
-  assert.strictEqual(Model.overdueDueLabel("2026-08-06", "2026-08-20"), "2 нед назад");
-  assert.strictEqual(Model.overdueDueLabel("2026-08-20", "2026-08-20"), "сегодня");
-}
-
-function testOverdueTasks() {
-  const overdue = Model.overdueTasks(tasks, "2026-08-20");
-  // t2 (due 08-10) only; completed and no-due tasks are excluded.
-  assert.deepStrictEqual(overdue.map((t) => t.id), ["t2"]);
-  // Oldest due first when several are overdue.
-  const many = [
-    { id: "b", status: "needsAction", due: "2026-08-15" },
-    { id: "a", status: "needsAction", due: "2026-08-01" },
-    { id: "c", status: "needsAction", due: "2026-08-20" },
-  ];
-  assert.deepStrictEqual(
-    Model.overdueTasks(many, "2026-08-20").map((t) => t.id),
-    ["a", "b"]
-  );
-}
-
-function testEventPhase() {
-  const ev = events[0]; // 09:00–10:00 +05:30 on 2026-08-20
-  assert.strictEqual(Model.eventPhase(ev, "2026-08-20T08:00:00+05:30"), "upcoming");
-  assert.strictEqual(Model.eventPhase(ev, "2026-08-20T09:30:00+05:30"), "ongoing");
-  assert.strictEqual(Model.eventPhase(ev, "2026-08-20T11:00:00+05:30"), "past");
-  // All-day and malformed events phase as "" — the UI leaves them alone.
-  assert.strictEqual(Model.eventPhase(events[1], "2026-08-19T10:00:00+05:30"), "");
-  assert.strictEqual(Model.eventPhase(null, "2026-08-20T10:00:00+05:30"), "");
-}
-
 function testWeekKeysFor() {
   // Monday-start week containing Wed 2026-08-20 (a Thursday-ish check too).
   assert.deepStrictEqual(
@@ -248,14 +196,24 @@ function testUpcomingGroups() {
   assert.strictEqual(groups[0].events[0].id, "e2");
 }
 
-function testTaskGroups() {
-  const g = Model.taskGroups(tasks, "2026-08-20");
-  assert.deepStrictEqual(g.overdue.map((t) => t.id), ["t2"]);
-  assert.deepStrictEqual(g.today.map((t) => t.id), ["t1"]);
-  assert.deepStrictEqual(g.upcoming.map((t) => t.id), []);
-  assert.deepStrictEqual(g.undated.map((t) => t.id), ["t3"]);
-  // Completed tasks land nowhere.
-  assert.ok(![].concat(g.overdue, g.today, g.upcoming, g.undated).some((t) => t.id === "t4"));
+function testSortTasks() {
+  const sample = [
+    { id: "n1", title: "Beta", status: "needsAction", due: "" },
+    { id: "d2", title: "Alpha", status: "needsAction", due: "2026-08-25" },
+    { id: "d1", title: "Gamma", status: "needsAction", due: "2026-08-10" },
+  ];
+  assert.deepStrictEqual(Model.sortTasks(sample, "dateAsc").map((t) => t.id), ["d1", "d2", "n1"]);
+  assert.deepStrictEqual(Model.sortTasks(sample, "dateDesc").map((t) => t.id), ["d2", "d1", "n1"]);
+  assert.deepStrictEqual(Model.sortTasks(sample, "title").map((t) => t.id), ["d2", "n1", "d1"]);
+  assert.deepStrictEqual(Model.sortTasks(sample, "invalid").map((t) => t.id), ["d1", "d2", "n1"]);
+}
+
+function testIsTaskOverdue() {
+  assert.strictEqual(Model.isTaskOverdue({ status: "needsAction", due: "2026-08-19" }, "2026-08-20"), true);
+  assert.strictEqual(Model.isTaskOverdue({ status: "needsAction", due: "2026-08-20" }, "2026-08-20"), false);
+  assert.strictEqual(Model.isTaskOverdue({ status: "needsAction", due: "2026-08-21" }, "2026-08-20"), false);
+  assert.strictEqual(Model.isTaskOverdue({ status: "needsAction", due: "" }, "2026-08-20"), false);
+  assert.strictEqual(Model.isTaskOverdue({ status: "completed", due: "2026-08-10" }, "2026-08-20"), false);
 }
 
 // --------------------------------------------------------------------------
@@ -450,6 +408,53 @@ function testFormatRu() {
   assert.strictEqual(Model.formatRu(sat, ""), "");
 }
 
+function testTasklistFiltering() {
+  const lists = [
+    { id: "l1", title: "Задачи" },
+    { id: "l2", title: "Work" },
+    { id: "l3", title: "айтишечка" },
+  ];
+  const sample = [
+    { id: "a", listId: "l1", title: "Alpha", status: "needsAction", due: "2026-08-20" },
+    { id: "b", listId: "l2", title: "Beta", status: "needsAction", due: "2026-08-10" },
+    { id: "c", listId: "l2", title: "Gamma", status: "completed", due: "2026-08-15" },
+    { id: "d", listId: "l3", title: "Delta", status: "needsAction", due: "" },
+  ];
+
+  assert.deepStrictEqual(Model.visibleTasks(sample, ["l2"]).map((t) => t.id), ["a", "d"]);
+  assert.deepStrictEqual(Model.visibleTasklists(lists, ["l2"]).map((l) => l.id), ["l1", "l3"]);
+  assert.strictEqual(Model.tasklistTitle(lists, "l2"), "Work");
+  assert.strictEqual(Model.tasklistTitle(lists, "missing"), "");
+
+  assert.deepStrictEqual(
+    Model.filterTasksForView(sample, ["l3"], "", false, "dateAsc").map((t) => t.id),
+    ["b", "a"]
+  );
+  assert.deepStrictEqual(
+    Model.filterTasksForView(sample, ["l3"], "l2", true, "title").map((t) => t.id),
+    ["b", "c"]
+  );
+  assert.deepStrictEqual(
+    Model.filterTasksForView(sample, [], "l2", false, "dateAsc").map((t) => t.id),
+    ["b"]
+  );
+  assert.deepStrictEqual(
+    Model.filterTasksForView(sample, [], ["l1", "l2"], false, "dateAsc").map((t) => t.id),
+    ["b", "a"]
+  );
+  assert.deepStrictEqual(
+    Model.filterTasksForView(sample, [], [], false, "dateAsc").map((t) => t.id),
+    ["b", "a", "d"]
+  );
+
+  assert.deepStrictEqual(Model.toggleTasklistSelection([], "l1", lists), ["l1"]);
+  assert.deepStrictEqual(Model.toggleTasklistSelection(["l1"], "l2", lists), ["l1", "l2"]);
+  assert.deepStrictEqual(Model.toggleTasklistSelection(["l1", "l2"], "l3", lists), []);
+  assert.deepStrictEqual(Model.toggleTasklistSelection(["l1", "l2"], "l1", lists), ["l2"]);
+  assert.deepStrictEqual(Model.toggleTasklistSelection(["l2"], "l2", lists), []);
+  assert.deepStrictEqual(Model.toggleTasklistSelection(["l1", "l2"], "", lists), []);
+}
+
 const tests = [
   testEventIndexSpansTimedMultiDay,
   testEventIndexSingleDayUnchanged,
@@ -469,9 +474,6 @@ const tests = [
   testBadgeOverdue,
   testBadgeAll,
   testBadgeCompletedExcluded,
-  testNextEvent,
-  testNextEventSkipsPast,
-  testCountdown,
   testIsStale,
   testParseState,
   testParseStateGarbage,
@@ -482,12 +484,11 @@ const tests = [
   testParseDateKey,
   testDayDistance,
   testRelativeDayLabel,
-  testOverdueDueLabel,
-  testOverdueTasks,
-  testEventPhase,
   testWeekKeysFor,
   testUpcomingGroups,
-  testTaskGroups,
+  testSortTasks,
+  testIsTaskOverdue,
+  testTasklistFiltering,
   testKeyToDate,
   testDayNumAndWeekend,
   testStartTimeTextAndEventTimeRange,

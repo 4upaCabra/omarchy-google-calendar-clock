@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -12,11 +13,15 @@ Rectangle {
   required property var task
   required property color foreground
   required property string fontFamily
+  property string todayKey: ""
+  property string listLabel: ""
 
   readonly property bool done: task.status === "completed"
+  readonly property bool overdue: Model.isTaskOverdue(row.task, row.todayKey)
   property bool confirmingDelete: false
 
   signal toggled(var task)
+  signal edited(var task)
   signal deleted(var task)
 
   width: parent.width
@@ -26,30 +31,56 @@ Rectangle {
   border.width: Style.spacing.hairline
   border.color: Qt.rgba(row.foreground.r, row.foreground.g, row.foreground.b, 0.08)
 
-  Row {
+  RowLayout {
     anchors.fill: parent
     anchors.margins: Style.space(6)
     spacing: Style.space(8)
 
     PanelActionButton {
-      anchors.verticalCenter: parent.verticalCenter
+      Layout.alignment: Qt.AlignVCenter
       iconText: row.done ? "󰄳" : "󰄰"
-      tooltipText: row.done ? "Снять отметку [ ]" : "Отметить выполненной [x]"
+      tooltipText: row.done ? "Снять отметку" : "Отметить выполненной"
       foreground: row.done ? Qt.darker(row.foreground, 1.4) : Style.selectedStateColor(row.foreground, Commons.Color.accent)
       fontFamily: row.fontFamily
       onClicked: row.toggled(row.task)
     }
 
-    Text { anchors.verticalCenter: parent.verticalCenter; text: row.done ? "[x]" : "[ ]"; color: row.done ? Qt.darker(row.foreground, 1.6) : Style.selectedStateColor(row.foreground, Commons.Color.accent); font.family: row.fontFamily; font.pixelSize: Style.font.caption; font.bold: true }
+    Text { Layout.alignment: Qt.AlignVCenter; Layout.fillWidth: true; Layout.minimumWidth: 0; text: row.task.title; textFormat: Text.PlainText; color: row.done ? Qt.darker(row.foreground, 1.6) : row.foreground; font.family: row.fontFamily; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight; font.strikeout: row.done }
 
-    Text { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 120); text: row.task.title; textFormat: Text.PlainText; color: row.done ? Qt.darker(row.foreground, 1.6) : row.foreground; font.family: row.fontFamily; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight; font.strikeout: row.done }
+    Rectangle {
+      visible: row.listLabel !== ""
+      Layout.alignment: Qt.AlignVCenter
+      Layout.maximumWidth: Style.space(96)
+      implicitWidth: Math.min(listTagText.implicitWidth + Style.space(10), Style.space(96))
+      implicitHeight: listTagText.implicitHeight + Style.space(4)
+      radius: Style.cornerRadius
+      color: Qt.rgba(row.foreground.r, row.foreground.g, row.foreground.b, 0.06)
+      Text {
+        id: listTagText
+        anchors.centerIn: parent
+        width: Math.min(implicitWidth, parent.width - Style.space(10))
+        text: row.listLabel
+        textFormat: Text.PlainText
+        color: Qt.darker(row.foreground, 1.5)
+        font.family: row.fontFamily
+        font.pixelSize: Style.font.caption - 1
+        elide: Text.ElideRight
+      }
+    }
 
-    Text { anchors.verticalCenter: parent.verticalCenter; text: Model.taskDueDate(row.task) || "без срока"; color: Qt.darker(row.foreground, 1.5); font.family: row.fontFamily; font.pixelSize: Style.font.caption }
-
-    Item { width: Math.max(0, parent.width - (24 + 8 * 3 + 24 + 60) - (row.task.title.length * 6)); height: 1 }
+    Text { Layout.alignment: Qt.AlignVCenter; text: Model.taskDueDate(row.task) || "без срока"; color: row.overdue ? Commons.Color.urgent : Qt.darker(row.foreground, 1.5); font.family: row.fontFamily; font.pixelSize: Style.font.caption; font.bold: row.overdue }
 
     PanelActionButton {
-      anchors.verticalCenter: parent.verticalCenter
+      Layout.alignment: Qt.AlignVCenter
+      iconText: "󰏫"
+      tooltipText: "Изменить задачу"
+      foreground: row.foreground
+      fontFamily: row.fontFamily
+      onClicked: row.edited(row.task)
+    }
+
+    PanelActionButton {
+      Layout.alignment: Qt.AlignVCenter
       iconText: row.confirmingDelete ? "?" : "󰆴"
       tooltipText: row.confirmingDelete ? "Нажмите ещё раз, чтобы удалить безвозвратно" : "Удалить задачу"
       hoverColor: Commons.Color.urgent

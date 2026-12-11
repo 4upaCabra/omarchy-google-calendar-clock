@@ -335,6 +335,36 @@ class TestMutate(unittest.TestCase):
             "--due",
             "task-add", "--list", "default", "--title", "X", "--due", "next week")
 
+    def test_task_update_title_and_due(self):
+        self._write_state()
+        r = self._run("task-update", "--list", "default", "--task", "t1",
+                      "--title", "Updated", "--due", "2026-08-25")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        patches = self._method_calls("patch")
+        self.assertEqual(len(patches), 1)
+        body = json.loads(patches[0][patches[0].index("--json") + 1])
+        self.assertEqual(body["title"], "Updated")
+        self.assertIn("2026-08-25", body["due"])
+
+    def test_task_update_clear_due(self):
+        self._write_state()
+        r = self._run("task-update", "--list", "default", "--task", "t1", "--due", "")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        patches = self._method_calls("patch")
+        body = json.loads(patches[0][patches[0].index("--json") + 1])
+        self.assertIn("due", body)
+        self.assertIsNone(body["due"])
+
+    def test_task_update_rejects_bad_due(self):
+        self._assert_usage_rejected(
+            "--due",
+            "task-update", "--list", "default", "--task", "t1", "--due", "not-a-date")
+
+    def test_task_update_requires_field(self):
+        self._assert_usage_rejected(
+            "at least one field",
+            "task-update", "--list", "default", "--task", "t1")
+
 
 if __name__ == "__main__":
     unittest.main()

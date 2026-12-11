@@ -44,8 +44,8 @@ Column {
           foreground: view.foreground
           fontFamily: view.fontFamily
           dotColor: view.dotColor
-          onOpenRequested: view.openEvent(ev)
-          onDetailRequested: view.openEventDetail(ev)
+          onOpenRequested: function(ev) { view.openEvent(ev) }
+          onDetailRequested: function(ev) { view.openEventDetail(ev) }
         }
       }
     }

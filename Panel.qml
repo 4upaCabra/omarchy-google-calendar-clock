@@ -19,6 +19,7 @@ Panel {
 
   property var anchorItem: null
   property var hostWidget: null
+  property var sharedStateFile: null
   readonly property var barIdentity: hostWidget || root
 
   property date today: new Date()
@@ -36,13 +37,32 @@ Panel {
   property string selectedKey: todayKey
 
   readonly property bool showCompletedTasks: setting("showCompletedTasks", false)
-  readonly property var filteredTasks: {
-    if (root.showCompletedTasks) return state.tasks || []
+  readonly property string taskSort: Model.parseTaskSort(setting("taskSort", "dateAsc"))
+  readonly property var hiddenTasklists: {
+    var v = setting("hiddenTasklists", [])
+    return Array.isArray(v) ? v : []
+  }
+  readonly property var visibleTasklists: Model.visibleTasklists(root.state.tasklists, root.hiddenTasklists)
+  readonly property var selectedTasklists: {
+    var v = setting("selectedTasklists", null)
+    var legacy = String(setting("selectedTasklist", ""))
+    var raw = Array.isArray(v) ? v : (legacy !== "" ? [legacy] : [])
+    var lists = root.visibleTasklists
+    var valid = Object.create(null)
+    for (var i = 0; i < lists.length; i++) if (lists[i] && lists[i].id) valid[String(lists[i].id)] = true
     var out = []
-    var list = state.tasks || []
-    for (var i = 0; i < list.length; i++) if (list[i].status !== "completed") out.push(list[i])
+    for (var j = 0; j < raw.length; j++) {
+      var id = String(raw[j] || "")
+      if (id !== "" && valid[id] && out.indexOf(id) === -1) out.push(id)
+    }
+    if (lists.length > 0 && out.length >= lists.length) return []
     return out
   }
+  readonly property var visibleTasks: Model.visibleTasks(root.state.tasks, root.hiddenTasklists)
+  readonly property var filteredTasks: Model.filterTasksForView(root.state.tasks, root.hiddenTasklists, root.selectedTasklists, root.showCompletedTasks, root.taskSort)
+  readonly property string defaultNewTasklistId: root.selectedTasklists.length > 0
+    ? root.selectedTasklists[0]
+    : (root.visibleTasklists.length > 0 ? root.visibleTasklists[0].id : root.primaryTasklistId)
 
   readonly property bool showTaskBadge: setting("showTaskBadge", true)
   readonly property string badgeMode: setting("badgeCount", "dueToday")
@@ -113,7 +133,8 @@ Panel {
   // ---- panel chrome
 
   function open() {
-    refresh()
+    root.today = new Date()
+    root.goToToday()
     root.controller.show()
     Qt.callLater(function() { if (root.opened) setCenterHoverRevealSuppressed(true) })
   }
@@ -131,7 +152,7 @@ Panel {
     if (root.bar && typeof root.bar.setCenterHoverRevealSuppressed === "function") root.bar.setCenterHoverRevealSuppressed(value)
     else if (root.bar && "centerHoverRevealSuppressed" in root.bar) root.bar.centerHoverRevealSuppressed = value
   }
-  function refresh() { root.today = new Date(); root.goToToday() }
+  function refresh() { root.today = new Date() }
 
   // ---- settings persistence
 
@@ -145,7 +166,7 @@ Panel {
       root.bar.shell.updateEntryInline(root.moduleName, entry)
     if ("syncIntervalMin" in values && root.bar) {
       var mins = Model.parseSyncInterval(values.syncIntervalMin, root.syncIntervalMin)
-      root.bar.run("python3 " + shellQuote(applyIntervalPath) + " " + mins + " >/dev/null 2>&1 &")
+      root.bar.run("/usr/bin/python3 " + shellQuote(applyIntervalPath) + " " + mins + " >/dev/null 2>&1 &")
     }
   }
   function setWeekStart(day) {
@@ -169,6 +190,15 @@ Panel {
     Qt.callLater(function() { eventForm.openForEdit(ev) })
   }
   function toggleShowCompleted() { persistSettings({ showCompletedTasks: !root.showCompletedTasks }) }
+  function setTaskSort(mode) {
+    var next = Model.parseTaskSort(mode)
+    if (next === root.taskSort) return
+    persistSettings({ taskSort: next })
+  }
+  function toggleTasklistFilter(listId) {
+    var next = Model.toggleTasklistSelection(root.selectedTasklists, listId, root.visibleTasklists)
+    persistSettings({ selectedTasklists: next, selectedTasklist: "" })
+  }
 
   // ---- life rails editing
 
@@ -199,8 +229,9 @@ Panel {
 
   // ---- sync + gws plumbing
 
-  readonly property string syncLabel: Model.syncStatusLabel(root.state.syncStatus, new Date())
-  readonly property bool syncStale: Model.isStale(root.state.syncStatus, new Date(), 30)
+  readonly property string syncLabel: Model.syncStatusLabel(root.state.syncStatus, clock.date)
+  readonly property int staleThresholdMin: Math.max(30, root.syncIntervalMin * 2)
+  readonly property bool syncStale: Model.isStale(root.state.syncStatus, clock.date, root.staleThresholdMin)
   // A stamped auth/error status turns the ↻ button red with the fix in its
   // tooltip, so a dead token is visible without reading the footer.
   readonly property bool syncFailed: {
@@ -211,7 +242,8 @@ Panel {
     ? "Сбой синхронизации — войдите снова: gws auth login --services calendar,tasks"
     : "Синхронизировать"
   function runSync() {
-    if (root.bar) root.bar.run("python3 " + shellQuote(syncPath) + " && omarchy-shell -q parm.clock refresh")
+    if (syncProc.running) return
+    syncProc.running = true
   }
   // Qt.resolvedUrl() percent-encodes spaces and non-ASCII in the path; decode
   // before handing it to python3, or a plugin dir under e.g. /home/my name/
@@ -233,31 +265,56 @@ Panel {
   }
   property string primaryTasklistId: root.state.tasklists.length > 0 ? root.state.tasklists[0].id : "@default"
   property string mutateOutput: ""
+  property var mutateQueue: []
+  property string pendingForm: ""
+  readonly property bool mutating: mutateProc.running || mutateQueue.length > 0
   property bool editingNewEvent: false
   property bool editingNewTask: false
 
   function toggleNewEvent() {
     root.editingNewEvent = !root.editingNewEvent
+    root.mutateOutput = ""
     if (root.editingNewEvent) {
       root.editingNewTask = false
+      taskForm.editingTask = null
       Qt.callLater(function() { eventForm.open(root.selectedKey, Model.nextHalfHourHHMM(new Date())) })
+    } else {
+      eventForm.editingEvent = null
     }
   }
   function toggleNewTask() {
     root.editingNewTask = !root.editingNewTask
+    root.mutateOutput = ""
     if (root.editingNewTask) {
       root.editingNewEvent = false
-      Qt.callLater(function() { taskForm.open() })
+      eventForm.editingEvent = null
+      Qt.callLater(function() { taskForm.open(root.defaultNewTasklistId) })
+    } else {
+      taskForm.editingTask = null
     }
   }
-  function runMutate(args) {
-    if (mutateProc.running) { console.warn("parm.clock runMutate blocked", args.length ? args[0] : "unknown", "argument count:", args.length); return }
-    mutateOutput = ""
-    var cmd = ["python3", root.mutatePath].concat(args)
-    mutateProc.command = cmd
+  function editTask(task) {
+    if (!task || !task.id) return
+    root.editingNewEvent = false
+    eventForm.editingEvent = null
+    root.mutateOutput = ""
+    root.editingNewTask = true
+    Qt.callLater(function() { taskForm.openForEdit(task) })
+  }
+  function _startMutate(item) {
+    root.pendingForm = item.formKind || ""
+    root.mutateOutput = ""
+    mutateProc.command = ["/usr/bin/python3", root.mutatePath].concat(item.args)
     mutateProc.running = true
   }
-  function newEventQuick(text) { if (!text) return; runMutate(["event-quickadd", "--calendar", root.primaryCalendarId, "--text", text]) }
+  function runMutate(args, formKind) {
+    var item = { args: args, formKind: formKind || "" }
+    if (mutateProc.running) {
+      root.mutateQueue = root.mutateQueue.concat([item])
+      return
+    }
+    root._startMutate(item)
+  }
   function newEventForm(title, date, start, end, endDate, location, meet) {
     var args = ["event-add", "--calendar", root.primaryCalendarId, "--title", title, "--date", date]
     if (start) args = args.concat(["--start", start])
@@ -265,9 +322,17 @@ Panel {
     if (endDate) args = args.concat(["--end-date", endDate])
     if (location) args = args.concat(["--location", location])
     if (meet) args.push("--meet")
-    runMutate(args)
+    runMutate(args, "event")
   }
-  function newTask(title, due) { var args = ["task-add", "--list", root.primaryTasklistId, "--title", title]; if (due) args = args.concat(["--due", due]); runMutate(args) }
+  function newTask(title, due, listId) {
+    var args = ["task-add", "--list", listId || root.primaryTasklistId, "--title", title]
+    if (due) args = args.concat(["--due", due])
+    runMutate(args, "task")
+  }
+  function updateTask(task, title, due) {
+    if (!task || !task.id) return
+    runMutate(["task-update", "--list", task.listId || root.primaryTasklistId, "--task", task.id, "--title", title, "--due", due || ""], "task")
+  }
   function completeTask(task) { if (!task || !task.id) return; runMutate(["task-complete", "--list", task.listId || root.primaryTasklistId, "--task", task.id]) }
   function uncompleteTask(task) { if (!task || !task.id) return; runMutate(["task-complete", "--list", task.listId || root.primaryTasklistId, "--task", task.id, "--undo"]) }
   function updateEvent(ev, title, date, start, end, endDate, location) {
@@ -282,7 +347,7 @@ Panel {
       if (end) argv.push("--end", end)
       if (endDate) argv.push("--end-date", endDate)
     }
-    runMutate(argv)
+    runMutate(argv, "event")
   }
   function deleteEvent(ev) {
     if (!ev || !ev.id) return
@@ -303,7 +368,7 @@ Panel {
   // Every outbound URL goes through here, whatever built it, so the scheme
   // allowlist cannot be bypassed by adding a new call site later.
   function openUrlSafely(url) {
-    if (!url || url === "") return
+    if (!url || url === "" || /\s/.test(url)) return
     var m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(url)
     var scheme = m ? m[1].toLowerCase() : ""
     // allowedUrlSchemes stores schemes in "name:" form, but the regex capture
@@ -312,10 +377,8 @@ Panel {
       console.warn("parm.clock refused to open URL with untrusted scheme:", scheme || "(no scheme)")
       return
     }
-    var hostMatch = /^https:\/\/([^/]+)(?:\/|$)/i.exec(url)
-    var host = hostMatch ? hostMatch[1].toLowerCase() : ""
-    if (host !== "google.com" && !host.endsWith(".google.com")) {
-      console.warn("parm.clock refused to open non-Google URL")
+    if (!/^https:\/\/[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:\/|$)/.test(url)) {
+      console.warn("parm.clock refused to open malformed HTTPS URL")
       return
     }
     Qt.openUrlExternally(url)
@@ -341,14 +404,20 @@ Panel {
       if (followToday) root.goToToday()
     }
   }
-  // ClockStateFile keeps FileView from reading the file wholesale — it is
-  // only a change signal; the read happens in a child process capped by a
-  // single head -c, so no file swap can enlarge it.
-  ClockStateFile {
-    id: stateFile
-    path: root.statePath
+  Loader {
+    id: ownStateLoader
+    active: !root.sharedStateFile
+    sourceComponent: ClockStateFile { path: root.statePath }
   }
-  property var state: stateFile.state
+  readonly property var stateFile: root.sharedStateFile || ownStateLoader.item
+  readonly property var state: stateFile ? stateFile.state : Model.parseState("")
+  Process {
+    id: syncProc
+    command: ["/usr/bin/python3", root.syncPath]
+    onExited: {
+      if (stateFile) stateFile.reload()
+    }
+  }
   Process {
     id: mutateProc
     command: []
@@ -358,8 +427,24 @@ Panel {
       if (exitCode !== 0) {
         if (root.mutateOutput === "") root.mutateOutput = String(mutateErr.text || "").trim() || String(mutateOut.text || "").trim() || "mutate exited " + exitCode
         console.warn("parm.clock mutate failed:", root.mutateOutput)
-      } else root.mutateOutput = ""
-      if (stateFile) stateFile.reload()
+      } else {
+        root.mutateOutput = ""
+        if (root.pendingForm === "event") {
+          root.editingNewEvent = false
+          eventForm.editingEvent = null
+        } else if (root.pendingForm === "task") {
+          root.editingNewTask = false
+          taskForm.editingTask = null
+        }
+      }
+      root.pendingForm = ""
+      if (root.mutateQueue.length > 0) {
+        var next = root.mutateQueue[0]
+        root.mutateQueue = root.mutateQueue.slice(1)
+        root._startMutate(next)
+      } else if (stateFile) {
+        stateFile.reload()
+      }
     }
   }
 
@@ -377,7 +462,7 @@ Panel {
     PanelKeyCatcher {
       id: keyCatcher
       anchors.fill: parent
-      blocked: root.editingLife
+      blocked: root.editingLife || root.editingNewEvent || root.editingNewTask
       onMoveRequested: function(dx, dy) { if (dx !== 0) root.moveMonth(dx); if (dy !== 0) root.moveYear(dy) }
       onActivateRequested: root.goToToday()
       onCloseRequested: root.close()
@@ -392,6 +477,7 @@ Panel {
         else if (t === "m" || t === "M") root.setViewMode("month")
         else if (t === "e" || t === "E") root.setViewMode("week")
         else if (t === "u" || t === "U") root.setViewMode("upcoming")
+        else if (t === "k" || t === "K") root.setViewMode("tasks")
         else if (t === "a" || t === "A") root.toggleNewEvent()
       }
 
@@ -510,11 +596,11 @@ Panel {
               fontFamily: root.contentFontFamily
               dotColor: root.dotColor
               onBack: root.closeEventDetail()
-              onEditRequested: root.editEventFromDetail(ev)
-              onDeleteRequested: root.deleteEvent(ev)
-              onOpenExternally: root.openEventLink(ev)
-              onOpenUrl: root.openUrlSafely(url)
-              onOpenLocation: root.openLocationInMaps(location)
+              onEditRequested: function(ev) { root.editEventFromDetail(ev) }
+              onDeleteRequested: function(ev) { root.deleteEvent(ev) }
+              onOpenExternally: function(ev) { root.openEventLink(ev) }
+              onOpenUrl: function(url) { root.openUrlSafely(url) }
+              onOpenLocation: function(location) { root.openLocationInMaps(location) }
             }
           }
 
@@ -543,13 +629,13 @@ Panel {
                   todayKey: root.todayKey
                   eventIndex: root.eventIdx
                   hiddenCalendars: root.hiddenCalendars
-                  tasks: root.filteredTasks
+                  tasks: root.visibleTasks
                   foreground: root.contentForeground
                   fontFamily: root.contentFontFamily
                   nextWeekStartLabel: root.nextWeekStartLabel
                   dotColor: root.dotColor
-                  onSelectDay: root.selectDay(key)
-                  onStepMonth: root.moveMonth(delta)
+                  onSelectDay: function(key) { root.selectDay(key) }
+                  onStepMonth: function(delta) { root.moveMonth(delta) }
                   onToggleWeekStartRequested: root.toggleWeekStart()
                 }
               }
@@ -565,11 +651,11 @@ Panel {
                   foreground: root.contentForeground
                   fontFamily: root.contentFontFamily
                   dotColor: root.dotColor
-                  onSelectDay: root.selectDay(key)
-                  onStepWeek: root.moveWeek(delta)
+                  onSelectDay: function(key) { root.selectDay(key) }
+                  onStepWeek: function(delta) { root.moveWeek(delta) }
                   onBackToTodayRequested: root.goToToday()
-                  onOpenEvent: root.showEventDetail(ev)
-                  onOpenEventExternally: root.openEventLink(ev)
+                  onOpenEvent: function(ev) { root.showEventDetail(ev) }
+                  onOpenEventExternally: function(ev) { root.openEventLink(ev) }
                 }
               }
               Component {
@@ -582,8 +668,8 @@ Panel {
                   foreground: root.contentForeground
                   fontFamily: root.contentFontFamily
                   dotColor: root.dotColor
-                  onOpenEvent: root.openEventLink(ev)
-                  onOpenEventDetail: root.showEventDetail(ev)
+                  onOpenEvent: function(ev) { root.openEventLink(ev) }
+                  onOpenEventDetail: function(ev) { root.showEventDetail(ev) }
                 }
               }
               Component {
@@ -591,12 +677,19 @@ Panel {
                 ClockTasksView {
                   width: parent.width
                   tasks: root.filteredTasks
+                  tasklists: root.visibleTasklists
+                  selectedTasklists: root.selectedTasklists
+                  todayKey: root.todayKey
+                  taskSort: root.taskSort
                   showCompleted: root.showCompletedTasks
                   foreground: root.contentForeground
                   fontFamily: root.contentFontFamily
                   onShowCompletedToggled: root.toggleShowCompleted()
-                  onTaskToggled: (task && task.status === "completed") ? root.uncompleteTask(task) : root.completeTask(task)
-                  onTaskDeleted: root.deleteTask(task)
+                  onTaskSortChosen: function(mode) { root.setTaskSort(mode) }
+                  onTasklistToggled: function(listId) { root.toggleTasklistFilter(listId) }
+                  onTaskToggled: function(task) { if (task && task.status === "completed") root.uncompleteTask(task); else root.completeTask(task) }
+                  onTaskEdited: function(task) { root.editTask(task) }
+                  onTaskDeleted: function(task) { root.deleteTask(task) }
                 }
               }
             }
@@ -609,26 +702,26 @@ Panel {
             viewMode: root.viewMode
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
-            onModeChosen: root.setViewMode(mode)
+            onModeChosen: function(mode) { root.setViewMode(mode) }
           }
 
           Item { visible: !root.detailVisible; width: parent.width; height: Style.space(10) } // extra gap pills → events
 
           // ---- Events card
           ClockEventsCard {
-            visible: !root.detailVisible
+            visible: !root.detailVisible && root.viewMode !== "tasks"
             width: parent.width
             viewMode: root.viewMode
             selectedKey: root.selectedKey
             todayKey: root.todayKey
             eventIndex: root.eventIdx
             hiddenCalendars: root.hiddenCalendars
-            tasks: root.filteredTasks
+            tasks: root.visibleTasks
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
             dotColor: root.dotColor
-            onOpenEvent: root.openEventLink(ev)
-            onOpenEventDetail: root.showEventDetail(ev)
+            onOpenEvent: function(ev) { root.openEventLink(ev) }
+            onOpenEventDetail: function(ev) { root.showEventDetail(ev) }
           }
 
           Item { width: parent.width; height: Style.space(40) } // breathing room events → actions
@@ -637,9 +730,9 @@ Panel {
           Row {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: Style.space(6)
-            Button { iconText: "󰓦"; tooltipText: root.syncButtonTip; foreground: root.syncFailed ? Commons.Color.urgent : root.contentForeground; fontFamily: root.contentFontFamily; onClicked: root.runSync() }
+            Button { iconText: "󰓦"; enabled: !syncProc.running; tooltipText: syncProc.running ? "Синхронизация…" : root.syncButtonTip; foreground: root.syncFailed ? Commons.Color.urgent : root.contentForeground; fontFamily: root.contentFontFamily; onClicked: root.runSync() }
             Button { iconText: "󰐕"; tooltipText: "Новое событие"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewEvent; onClicked: root.toggleNewEvent() }
-            Button { iconText: "󰄳"; tooltipText: "Новая задача [ ]"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewTask; onClicked: root.toggleNewTask() }
+            Button { iconText: "󰄳"; tooltipText: "Новая задача"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.editingNewTask; onClicked: root.toggleNewTask() }
             Button { iconText: "󰒓"; tooltipText: "Настройки"; foreground: root.contentForeground; fontFamily: root.contentFontFamily; selected: root.settingsVisible; onClicked: root.toggleSettings() }
           }
 
@@ -651,16 +744,15 @@ Panel {
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
             errorText: root.mutateOutput
+            busy: root.mutating
             todayKey: root.todayKey
             weekStart: root.weekStart
-            onSubmitted: {
+            onSubmitted: function(title, date, start, end, endDate, location, meet) {
               // One form serves both flows; editingEvent is what tells them apart.
               if (eventForm.editingEvent) root.updateEvent(eventForm.editingEvent, title, date, start, end, endDate, location)
               else root.newEventForm(title, date, start, end, endDate, location, meet)
-              root.editingNewEvent = false
-              eventForm.editingEvent = null
             }
-            onCancelled: { root.editingNewEvent = false; eventForm.editingEvent = null }
+            onCancelled: { root.editingNewEvent = false; eventForm.editingEvent = null; root.mutateOutput = "" }
           }
 
           // ---- New task form
@@ -671,8 +763,16 @@ Panel {
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
             errorText: root.mutateOutput
-            onSubmitted: root.newTask(title, due)
-            onCancelled: root.editingNewTask = false
+            busy: root.mutating
+            todayKey: root.todayKey
+            weekStart: root.weekStart
+            tasklists: root.visibleTasklists.length > 0 ? root.visibleTasklists : root.state.tasklists
+            defaultTasklistId: root.defaultNewTasklistId
+            onSubmitted: function(title, due, listId) {
+              if (taskForm.editingTask) root.updateTask(taskForm.editingTask, title, due)
+              else root.newTask(title, due, listId)
+            }
+            onCancelled: { root.editingNewTask = false; taskForm.editingTask = null; root.mutateOutput = "" }
           }
 
           // ---- Settings
@@ -685,9 +785,11 @@ Panel {
             syncIntervalMin: root.syncIntervalMin
             calendars: root.state.calendars
             hiddenCalendars: root.hiddenCalendars
+            tasklists: root.state.tasklists
+            hiddenTasklists: root.hiddenTasklists
             foreground: root.contentForeground
             fontFamily: root.contentFontFamily
-            onChanged: root.persistSettings(values)
+            onChanged: function(values) { root.persistSettings(values) }
           }
 
           // ---- Sync status footer (message can carry gws/Google error text).
@@ -703,9 +805,9 @@ Panel {
               anchors.fill: parent
               horizontalAlignment: Text.AlignHCenter
               wrapMode: Text.Wrap
-              text: root.syncStale ? "⚠ " + root.syncLabel : "✓ " + root.syncLabel
+              text: root.mutating ? "Сохранение…" : (syncProc.running ? "Синхронизация…" : (root.syncStale ? "⚠ " + root.syncLabel : "✓ " + root.syncLabel))
               textFormat: Text.PlainText
-              color: root.syncStale ? Commons.Color.urgent : Qt.darker(root.contentForeground, 1.8)
+              color: (!root.mutating && !syncProc.running && root.syncStale) ? Commons.Color.urgent : Qt.darker(root.contentForeground, 1.8)
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.caption
               font.underline: root.syncFailed

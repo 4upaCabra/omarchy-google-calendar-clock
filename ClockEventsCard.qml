@@ -4,9 +4,9 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
-// The bottom card under the pills. Three variants keyed on viewMode:
+// The bottom card under the pills. Two variants keyed on viewMode:
 // month/week show the selected day's events (with locations), upcoming shows a
-// flat 14-day summary (first 8), tasks shows the first 10 tasks.
+// flat 14-day summary (first 8). Hidden on the tasks view.
 Rectangle {
   id: card
 
@@ -63,8 +63,8 @@ Rectangle {
           foreground: card.foreground
           fontFamily: card.fontFamily
           dotColor: card.dotColor
-          onOpenRequested: card.openEvent(ev)
-          onDetailRequested: card.openEventDetail(ev)
+          onOpenRequested: function(ev) { card.openEvent(ev) }
+          onDetailRequested: function(ev) { card.openEventDetail(ev) }
         }
       }
       Text {
@@ -101,29 +101,10 @@ Rectangle {
           foreground: card.foreground
           fontFamily: card.fontFamily
           dotColor: card.dotColor
-          onOpenRequested: card.openEvent(ev)
-          onDetailRequested: card.openEventDetail(ev)
+          onOpenRequested: function(ev) { card.openEvent(ev) }
+          onDetailRequested: function(ev) { card.openEventDetail(ev) }
         }
       }
-    }
-
-    // Tasks: first 10
-    Column {
-      visible: card.viewMode === "tasks"
-      width: parent.width
-      spacing: Style.space(4)
-      Text { width: parent.width; text: "ЗАДАЧИ — " + card.tasks.length + " ВСЕГО"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.letterSpacing: 1; font.bold: true }
-      Repeater {
-        model: card.tasks.slice(0, 10)
-        Row {
-          required property var modelData
-          width: parent.width; spacing: Style.space(8)
-          Text { anchors.verticalCenter: parent.verticalCenter; text: modelData.status === "completed" ? "[x]" : "[ ]"; color: modelData.status === "completed" ? Qt.darker(card.foreground, 1.6) : Style.selectedStateColor(card.foreground, Commons.Color.accent); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.bold: true }
-          Text { anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, parent.width - 32 - 70); text: modelData.title; textFormat: Text.PlainText; color: modelData.status === "completed" ? Qt.darker(card.foreground, 1.6) : card.foreground; font.family: card.fontFamily; font.pixelSize: Style.font.bodySmall; elide: Text.ElideRight; font.strikeout: modelData.status === "completed" }
-          Text { anchors.verticalCenter: parent.verticalCenter; text: Model.taskDueDate(modelData) || "без срока"; color: Qt.darker(card.foreground, 1.4); font.family: card.fontFamily; font.pixelSize: Style.font.caption }
-        }
-      }
-      Text { visible: card.tasks.length > 10; width: parent.width; text: "+" + (card.tasks.length - 10) + " ещё — откройте вкладку ЗАДАЧИ для полного списка"; color: Qt.darker(card.foreground, 1.6); font.family: card.fontFamily; font.pixelSize: Style.font.caption; font.italic: true }
     }
   }
 }

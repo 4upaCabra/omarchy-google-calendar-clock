@@ -379,6 +379,106 @@ function tasksForDate(tasks, dateKey) {
   return out
 }
 
+var TASK_SORT_OPTIONS = ["dateAsc", "dateDesc", "title"]
+
+function parseTaskSort(value) {
+  var s = String(value || "")
+  return TASK_SORT_OPTIONS.indexOf(s) !== -1 ? s : "dateAsc"
+}
+
+function isTaskOverdue(task, todayKey) {
+  if (!task || task.status === "completed" || !todayKey) return false
+  var due = taskDueDate(task)
+  return due !== "" && due < todayKey
+}
+
+function sortTasks(tasks, mode) {
+  var sortMode = parseTaskSort(mode)
+  return (tasks || []).slice().sort(function(a, b) {
+    var ta = String((a && a.title) || "").toLowerCase()
+    var tb = String((b && b.title) || "").toLowerCase()
+    var da = taskDueDate(a)
+    var db = taskDueDate(b)
+    if (sortMode === "title") {
+      var cmp = ta.localeCompare(tb)
+      if (cmp !== 0) return cmp
+      return (da || "9999-99-99").localeCompare(db || "9999-99-99")
+    }
+    if (da === "" && db !== "") return 1
+    if (da !== "" && db === "") return -1
+    if (da !== db) return sortMode === "dateDesc" ? db.localeCompare(da) : da.localeCompare(db)
+    return ta.localeCompare(tb)
+  })
+}
+
+function visibleTasks(tasks, hiddenTasklists) {
+  var hidden = hiddenTasklists || []
+  var list = tasks || []
+  if (hidden.length === 0) return list.slice()
+  return list.filter(function(t) {
+    var listId = t && t.listId
+    return !listId || hidden.indexOf(listId) === -1
+  })
+}
+
+function visibleTasklists(tasklists, hiddenTasklists) {
+  var hidden = hiddenTasklists || []
+  var list = tasklists || []
+  if (hidden.length === 0) return list.slice()
+  return list.filter(function(tl) {
+    return tl && hidden.indexOf(tl.id) === -1
+  })
+}
+
+function tasklistTitle(tasklists, listId) {
+  var list = tasklists || []
+  for (var i = 0; i < list.length; i++)
+    if (list[i] && list[i].id === listId) return String(list[i].title || "")
+  return ""
+}
+
+function _normalizeSelectedListIds(selectedListIds) {
+  var out = []
+  var raw = Array.isArray(selectedListIds) ? selectedListIds : (selectedListIds ? [selectedListIds] : [])
+  for (var i = 0; i < raw.length; i++) {
+    var s = String(raw[i] || "")
+    if (s !== "" && out.indexOf(s) === -1) out.push(s)
+  }
+  return out
+}
+
+function toggleTasklistSelection(selectedListIds, toggledId, visibleLists) {
+  var id = String(toggledId || "")
+  if (id === "") return []
+  var visible = visibleLists || []
+  var valid = Object.create(null)
+  for (var i = 0; i < visible.length; i++) {
+    if (visible[i] && visible[i].id) valid[String(visible[i].id)] = true
+  }
+  var cur = _normalizeSelectedListIds(selectedListIds).filter(function(item) {
+    return visible.length === 0 || !!valid[item]
+  })
+  var idx = cur.indexOf(id)
+  if (idx !== -1) cur.splice(idx, 1)
+  else if (visible.length === 0 || valid[id]) cur.push(id)
+  if (cur.length === 0 || (visible.length > 0 && cur.length >= visible.length)) return []
+  return cur
+}
+
+function filterTasksForView(tasks, hiddenTasklists, selectedListIds, showCompleted, sortMode) {
+  var visible = visibleTasks(tasks, hiddenTasklists)
+  var selected = _normalizeSelectedListIds(selectedListIds)
+  var out = []
+  for (var i = 0; i < visible.length; i++) {
+    var t = visible[i]
+    if (!t) continue
+    if (selected.length > 0 && selected.indexOf(t.listId) === -1) continue
+    if (!showCompleted && t.status === "completed") continue
+    out.push(t)
+  }
+  return sortTasks(out, sortMode)
+}
+
 // Count of incomplete tasks matching `mode`, relative to todayKey.
 //   "dueToday" — due exactly today (default)
 //   "overdue"  — due today or earlier
@@ -400,47 +500,6 @@ function badgeCount(tasks, mode, todayKey) {
     }
   }
   return count
-}
-
-// The next event whose start is at or after `now`, or null. `now` may be an
-// ISO string or a Date. All-day events are considered to start at 00:00.
-function nextEvent(events, now) {
-  var ref = typeof now === "string" ? Date.parse(now) : now.getTime()
-  if (isNaN(ref)) return null
-  var list = events || []
-  var best = null
-  for (var i = 0; i < list.length; i++) {
-    var ev = list[i]
-    var t = eventStartTime(ev)
-    if (isNaN(t)) continue
-    if (t < ref) continue
-    if (best === null || t < eventStartTime(best)) best = ev
-  }
-  return best
-}
-
-function eventStartTime(ev) {
-  if (!ev) return NaN
-  if (ev.allDay && ev.dateKey) return Date.parse(ev.dateKey + "T00:00:00")
-  if (ev.start) return Date.parse(ev.start)
-  return NaN
-}
-
-// Human countdown like "in 18m" / "in 2h" / "in 3d", or "" when negative/absent.
-function countdown(event, now) {
-  if (!event) return ""
-  var ref = typeof now === "string" ? Date.parse(now) : now.getTime()
-  var start = eventStartTime(event)
-  if (isNaN(ref) || isNaN(start)) return ""
-  var ms = start - ref
-  if (ms <= 0) return ""
-  var minutes = Math.round(ms / 60000)
-  if (minutes < 1) return "сейчас"
-  if (minutes < 60) return "через " + minutes + " мин"
-  var hours = Math.round(minutes / 60)
-  if (hours < 24) return "через " + hours + " ч"
-  var days = Math.round(hours / 24)
-  return "через " + days + " дн"
 }
 
 // Stale if the last successful sync is older than `thresholdMin` minutes —
@@ -540,47 +599,6 @@ function relativeDayLabel(key, todayKey) {
   return ""
 }
 
-function overdueDueLabel(dueKey, todayKey) {
-  var d = dayDistance(todayKey, dueKey)
-  if (isNaN(d)) return ""
-  if (d === 0) return "сегодня"
-  if (d === 1) return "вчера"
-  if (d < 7) return d + " дн назад"
-  var w = Math.round(d / 7)
-  if (w < 1) w = 1
-  return w + " нед назад"
-}
-
-function overdueTasks(tasks, todayKey) {
-  var out = []
-  var list = tasks || []
-  for (var i = 0; i < list.length; i++) {
-    var t = list[i]
-    if (t.status === "completed") continue
-    var due = taskDueDate(t)
-    if (due === "" || due >= todayKey) continue
-    // strictly overdue: due < todayKey
-    if (due < todayKey) out.push(t)
-  }
-  out.sort(function(a, b) { return taskDueDate(a).localeCompare(taskDueDate(b)) })
-  return out
-}
-
-function eventPhase(ev, now) {
-  if (!ev || ev.allDay) return ""
-  var s = ev.start || ""
-  var e = ev.end || ""
-  if (!s || !e) return ""
-  var start = Date.parse(s)
-  var end = Date.parse(e)
-  var ref = typeof now === "string" ? Date.parse(now) : (now && now.getTime ? now.getTime() : NaN)
-  if (isNaN(start) || isNaN(end) || isNaN(ref)) return ""
-  if (ref < start) return "upcoming"
-  if (ref >= start && ref < end) return "ongoing"
-  if (ref >= end) return "past"
-  return ""
-}
-
 function weekKeysFor(key, weekStart) {
   var p = parseDateKey(key)
   if (!p) return []
@@ -611,28 +629,6 @@ function upcomingGroups(index, startKey, days) {
     if (evs.length > 0) out.push({ key: k, events: evs })
   }
   return out
-}
-
-function taskGroups(tasks, todayKey) {
-  var overdue = []
-  var todayArr = []
-  var upcoming = []
-  var undated = []
-  var list = tasks || []
-  for (var i = 0; i < list.length; i++) {
-    var t = list[i]
-    if (t.status === "completed") continue
-    var due = taskDueDate(t)
-    if (due === "") undated.push(t)
-    else if (due < todayKey) overdue.push(t)
-    else if (due === todayKey) todayArr.push(t)
-    else upcoming.push(t)
-  }
-  overdue.sort(function(a,b){ return taskDueDate(a).localeCompare(taskDueDate(b)) })
-  todayArr.sort(function(a,b){ return (a.title||"").localeCompare(b.title||"") })
-  upcoming.sort(function(a,b){ return taskDueDate(a).localeCompare(taskDueDate(b)) })
-  undated.sort(function(a,b){ return (a.title||"").localeCompare(b.title||"") })
-  return { overdue: overdue, today: todayArr, upcoming: upcoming, undated: undated }
 }
 
 // ---- View-facing helpers used by the QML (kept here so they are node-testable).
@@ -890,9 +886,16 @@ if (typeof module !== "undefined") {
     eventsForDate: eventsForDate,
     taskDueDate: taskDueDate,
     tasksForDate: tasksForDate,
+    TASK_SORT_OPTIONS: TASK_SORT_OPTIONS,
+    parseTaskSort: parseTaskSort,
+    isTaskOverdue: isTaskOverdue,
+    sortTasks: sortTasks,
+    visibleTasks: visibleTasks,
+    visibleTasklists: visibleTasklists,
+    tasklistTitle: tasklistTitle,
+    toggleTasklistSelection: toggleTasklistSelection,
+    filterTasksForView: filterTasksForView,
     badgeCount: badgeCount,
-    nextEvent: nextEvent,
-    countdown: countdown,
     isStale: isStale,
     parseState: parseState,
     MAX_STATE_CHARS: MAX_STATE_CHARS,
@@ -901,12 +904,8 @@ if (typeof module !== "undefined") {
     parseDateKey: parseDateKey,
     dayDistance: dayDistance,
     relativeDayLabel: relativeDayLabel,
-    overdueDueLabel: overdueDueLabel,
-    overdueTasks: overdueTasks,
-    eventPhase: eventPhase,
     weekKeysFor: weekKeysFor,
     upcomingGroups: upcomingGroups,
-    taskGroups: taskGroups,
     keyToDate: keyToDate,
     dayNum: dayNum,
     isWeekendKey: isWeekendKey,
