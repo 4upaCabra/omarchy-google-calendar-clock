@@ -16,12 +16,11 @@ Column {
   property bool busy: false
   property string localError: ""
 
-  signal submitted(string title, string date, string start, string end, string endDate, string location, bool meet)
+  signal submitted(string title, string date, string start, string end, string endDate, string location)
   signal cancelled()
 
   // Non-null while editing an existing event; the container reads it to decide
-  // between an insert and a patch. Meet creation is add-only: a patch cannot
-  // meaningfully re-issue a conference createRequest.
+  // between an insert and a patch.
   property var editingEvent: null
   property string todayKey: ""
   property int weekStart: 0
@@ -66,7 +65,6 @@ Column {
     startTime.value = ev.allDay ? "" : form._hhmm(ev.start)
     endTime.value = ev.allDay ? "" : form._hhmm(ev.end)
     locationField.text = ev.location || ""
-    meetSwitch.checked = false
     Qt.callLater(function() { titleField.forceActiveFocus() })
   }
 
@@ -79,7 +77,6 @@ Column {
     startTime.value = defaultStart || ""
     endTime.value = ""
     locationField.text = ""
-    meetSwitch.checked = false
     Qt.callLater(function() { titleField.forceActiveFocus() })
   }
 
@@ -94,8 +91,7 @@ Column {
       startTime.value,
       endTime.value,
       endDate.value,
-      String(locationField.text).trim(),
-      meetSwitch.checked
+      String(locationField.text).trim()
     )
   }
 
@@ -185,20 +181,6 @@ Column {
         }
       }
 
-      // ---- Meet (creation only)
-      Row {
-        id: meetRow
-        visible: !form.editing
-        width: parent.width
-        spacing: Style.space(8)
-        Text {
-          anchors.verticalCenter: parent.verticalCenter
-          width: Style.space(52); text: "MEET"
-          color: Qt.darker(form.foreground, 1.6); font.family: form.fontFamily
-          font.pixelSize: Style.font.caption; font.letterSpacing: 1
-        }
-        ToggleSwitch { id: meetSwitch; anchors.verticalCenter: parent.verticalCenter; foreground: form.foreground; trackHeight: Style.space(16); trackWidth: Math.round(Style.space(16) * 1.85) }
-      }
       TextField {
         id: locationField
         width: parent.width

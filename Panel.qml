@@ -315,13 +315,12 @@ Panel {
     }
     root._startMutate(item)
   }
-  function newEventForm(title, date, start, end, endDate, location, meet) {
+  function newEventForm(title, date, start, end, endDate, location) {
     var args = ["event-add", "--calendar", root.primaryCalendarId, "--title", title, "--date", date]
     if (start) args = args.concat(["--start", start])
     if (end) args = args.concat(["--end", end])
     if (endDate) args = args.concat(["--end-date", endDate])
     if (location) args = args.concat(["--location", location])
-    if (meet) args.push("--meet")
     runMutate(args, "event")
   }
   function newTask(title, due, listId) {
@@ -749,10 +748,10 @@ Panel {
             busy: root.mutating
             todayKey: root.todayKey
             weekStart: root.weekStart
-            onSubmitted: function(title, date, start, end, endDate, location, meet) {
+            onSubmitted: function(title, date, start, end, endDate, location) {
               // One form serves both flows; editingEvent is what tells them apart.
               if (eventForm.editingEvent) root.updateEvent(eventForm.editingEvent, title, date, start, end, endDate, location)
-              else root.newEventForm(title, date, start, end, endDate, location, meet)
+              else root.newEventForm(title, date, start, end, endDate, location)
             }
             onCancelled: { root.editingNewEvent = false; eventForm.editingEvent = null; root.mutateOutput = "" }
           }
