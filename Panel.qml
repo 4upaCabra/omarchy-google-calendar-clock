@@ -722,6 +722,8 @@ Panel {
             dotColor: root.dotColor
             onOpenEvent: function(ev) { root.openEventLink(ev) }
             onOpenEventDetail: function(ev) { root.showEventDetail(ev) }
+            onTaskToggled: function(task) { root.completeTask(task) }
+            onTaskEdited: function(task) { root.editTask(task) }
           }
 
           Item { width: parent.width; height: Style.space(40) } // breathing room events → actions

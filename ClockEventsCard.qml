@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -22,6 +23,8 @@ Rectangle {
 
   signal openEvent(var ev)
   signal openEventDetail(var ev)
+  signal taskToggled(var task)
+  signal taskEdited(var task)
 
   readonly property var dayEvents: viewMode === "month" || viewMode === "week"
     ? Model.visibleEventsOn(eventIndex, selectedKey, hiddenCalendars)
@@ -72,16 +75,42 @@ Rectangle {
         width: parent.width; text: "Нет событий в этот день."
         color: Qt.darker(card.foreground, 1.8); font.family: card.fontFamily; font.pixelSize: Style.font.bodySmall; font.italic: true
       }
-      // Due tasks on the selected day. Single-Text rows (no in-Row anchors)
-      // so the Row-layout warning the event rows just shed does not return.
+      // Due tasks on the selected day. RowLayout avoids in-Row anchor conflicts
+      // while matching the open-circle checkbox and edit control in TASKS.
       Repeater {
         model: card.dayTasks
-        Text {
+        RowLayout {
+          id: taskItem
           required property var modelData
-          width: parent.width; elide: Text.ElideRight
-          text: "󰄳 " + modelData.title
-          textFormat: Text.PlainText
-          color: card.foreground; font.family: card.fontFamily; font.pixelSize: Style.font.bodySmall
+          width: parent.width
+          spacing: Style.space(8)
+          PanelActionButton {
+            Layout.alignment: Qt.AlignVCenter
+            iconText: "󰄰"
+            tooltipText: "Отметить выполненной"
+            foreground: Style.selectedStateColor(card.foreground, Commons.Color.accent)
+            fontFamily: card.fontFamily
+            onClicked: card.taskToggled(taskItem.modelData)
+          }
+          Text {
+            Layout.alignment: Qt.AlignVCenter
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
+            text: taskItem.modelData.title
+            textFormat: Text.PlainText
+            color: card.foreground
+            font.family: card.fontFamily
+            font.pixelSize: Style.font.bodySmall
+          }
+          PanelActionButton {
+            Layout.alignment: Qt.AlignVCenter
+            iconText: "󰏫"
+            tooltipText: "Изменить задачу"
+            foreground: card.foreground
+            fontFamily: card.fontFamily
+            onClicked: card.taskEdited(taskItem.modelData)
+          }
         }
       }
     }
