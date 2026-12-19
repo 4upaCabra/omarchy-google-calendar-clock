@@ -247,6 +247,19 @@ class TestGwsAdapter(unittest.TestCase):
             gws_adapter.run("tasks", "tasklists", "list", gws_path=self._gws())
         self.assertIsNone(captured["env"])
 
+    def test_list_tasks_passes_show_completed_and_show_hidden_without_due_max(self):
+        captured = {}
+
+        def fake_run(service, resource, method, params=None, **kwargs):
+            captured["params"] = params
+            return {"items": []}
+
+        with mock.patch.object(gws_adapter, "run", side_effect=fake_run):
+            gws_adapter.list_tasks("default", show_completed=True, show_hidden=True, gws_path=self._gws())
+        self.assertEqual(captured["params"]["showCompleted"], True)
+        self.assertEqual(captured["params"]["showHidden"], True)
+        self.assertNotIn("dueMax", captured["params"])
+
 
 if __name__ == "__main__":
     unittest.main()

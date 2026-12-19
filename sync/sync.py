@@ -558,7 +558,7 @@ def run_sync(
                 return out
             try:
                 for raw in gws_adapter.list_tasks(
-                    raw_tl_id, due_max=time_max, show_completed=True, gws_path=exe,
+                    raw_tl_id, show_completed=True, show_hidden=True, gws_path=exe,
                     expected_sha256=expected_sha256,
                     config_dir=prof["configDir"],
                     keyring_backend=prof["keyringBackend"],

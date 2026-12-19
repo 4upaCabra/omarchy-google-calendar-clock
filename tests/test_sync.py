@@ -675,6 +675,31 @@ class TestMultiProfileSync(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0]["calendarId"], "user@example.com")
 
+    def test_sync_fetches_tasks_with_show_hidden_and_without_due_max(self):
+        from datetime import datetime, timezone, timedelta
+        calls = []
+        recent = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat().replace("+00:00", "Z")
+
+        def fake_list_tasks(tasklist_id, **kwargs):
+            calls.append((tasklist_id, kwargs))
+            return [
+                {"id": "undated", "title": "No due", "status": "needsAction"},
+                {"id": "hid_done", "title": "Hidden done", "status": "completed", "hidden": True, "completed": recent},
+            ]
+
+        with tempfile.TemporaryDirectory() as td:
+            fake, cfg, state_path = self._make_env(Path(td), sync_events=False, sync_tasks=True)
+            cfg["profiles"] = []
+            with mock.patch.object(sync.gws_adapter, "list_tasks", side_effect=fake_list_tasks):
+                code = sync.run_sync(cfg, gws_path=str(fake), state_path=state_path)
+            self.assertEqual(code, 0)
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(calls[0][1].get("show_completed"))
+            self.assertTrue(calls[0][1].get("show_hidden"))
+            self.assertIsNone(calls[0][1].get("due_max"))
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual({t["id"] for t in state["tasks"]}, {"undated", "hid_done"})
+
 
 if __name__ == "__main__":
     unittest.main()

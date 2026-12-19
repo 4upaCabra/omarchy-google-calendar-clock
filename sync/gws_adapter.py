@@ -425,6 +425,7 @@ def list_tasks(
     due_min: Optional[str] = None,
     due_max: Optional[str] = None,
     show_completed: bool = False,
+    show_hidden: bool = False,
     gws_path: Optional[str] = None,
     expected_sha256: Optional[str] = None,
     config_dir: Optional[str] = None,
@@ -436,6 +437,8 @@ def list_tasks(
         "showCompleted": show_completed,
         "maxResults": 100,
     }
+    if show_hidden:
+        params["showHidden"] = True
     if due_min:
         params["dueMin"] = due_min
     if due_max:
