@@ -199,19 +199,19 @@ add_profile() {
     ok "Copied OAuth client_secret.json into $profile_dir"
   fi
 
-  local services=""
+  local scopes=""
   if $SYNC_EVENTS && $SYNC_TASKS; then
-    services="calendar,tasks"
+    scopes="https://www.googleapis.com/auth/calendar,https://www.googleapis.com/auth/tasks"
   elif $SYNC_TASKS; then
-    services="tasks"
+    scopes="https://www.googleapis.com/auth/tasks"
   elif $SYNC_EVENTS; then
-    services="calendar"
+    scopes="https://www.googleapis.com/auth/calendar"
   fi
 
-  info "Authenticating profile '$PROFILE_ID' ($LABEL) with services: $services"
+  info "Authenticating profile '$PROFILE_ID' ($LABEL) with scopes: $scopes"
   GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file \
   GOOGLE_WORKSPACE_CLI_CONFIG_DIR="$profile_dir" \
-    "$gws_bin" auth login --services "$services"
+    "$gws_bin" auth login --scopes "$scopes"
 
   info "Verifying authentication status for profile '$PROFILE_ID'…"
   if ! GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND=file \
