@@ -36,7 +36,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from sync import gws_adapter  # noqa: E402
-from sync.config import load_config, validate_config  # noqa: E402
+from sync.config import find_profile, load_config, split_scoped_id, validate_config  # noqa: E402
 from sync.schema import parse_date  # noqa: E402
 from sync.sync import run_sync  # noqa: E402
 
@@ -48,6 +48,17 @@ def _tz() -> str:
 def _fail(kind: str, msg: str) -> int:
     print(f"error: {str(msg)[:512]}", file=sys.stderr)
     return {"auth": 2, "api": 3, "usage": 4, "io": 5}.get(kind, 5)
+
+
+def _resolve_target(cfg: dict, scoped_id: str) -> tuple[str, str | None, str | None]:
+    """Resolve a possibly profile-scoped id to ``(raw_id, config_dir, keyring_backend)``."""
+    prof_id, raw_id = split_scoped_id(scoped_id)
+    if prof_id is None:
+        return raw_id, None, None
+    prof = find_profile(cfg, prof_id)
+    if prof is None:
+        raise LookupError(f"unknown profile: {prof_id}")
+    return raw_id, prof["configDir"], prof.get("keyringBackend") or "file"
 
 
 def _event_datetime(date_str: str, time_str: str | None) -> dict:
@@ -200,9 +211,15 @@ def _main(argv: list[str]) -> int:
 
     try:
         if args.command == "event-quickadd":
-            gws_adapter.quick_add_event(args.calendar, args.text, gws_path=gws_path, expected_sha256=gws_sha256)
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.calendar)
+            gws_adapter.quick_add_event(
+                raw_id, args.text,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
+            )
 
         elif args.command == "event-add":
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.calendar)
             span_start, span_end = _event_span(args.date, args.start, args.end, args.end_date)
             body = {"summary": args.title, "start": span_start, "end": span_end}
             if args.location:
@@ -216,9 +233,14 @@ def _main(argv: list[str]) -> int:
                         "conferenceSolutionKey": {"type": "hangoutsMeet"},
                     }
                 }
-            gws_adapter.insert_event(args.calendar, body, gws_path=gws_path, expected_sha256=gws_sha256)
+            gws_adapter.insert_event(
+                raw_id, body,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
+            )
 
         elif args.command == "event-update":
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.calendar)
             patch: dict = {}
             if args.title is not None:
                 patch["summary"] = args.title
@@ -230,18 +252,33 @@ def _main(argv: list[str]) -> int:
                 patch["start"], patch["end"] = _event_span(args.date, args.start, args.end, args.end_date)
             if not patch:
                 return _fail("usage", "event-update needs at least one field to change")
-            gws_adapter.patch_event(args.calendar, args.event, patch, gws_path=gws_path, expected_sha256=gws_sha256)
+            gws_adapter.patch_event(
+                raw_id, args.event, patch,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
+            )
 
         elif args.command == "event-delete":
-            gws_adapter.delete_event(args.calendar, args.event, gws_path=gws_path, expected_sha256=gws_sha256)
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.calendar)
+            gws_adapter.delete_event(
+                raw_id, args.event,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
+            )
 
         elif args.command == "task-add":
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.list)
             body = {"title": args.title}
             if args.due:
                 body["due"] = f"{args.due}T00:00:00.000Z"
-            gws_adapter.insert_task(args.list, body, gws_path=gws_path, expected_sha256=gws_sha256)
+            gws_adapter.insert_task(
+                raw_id, body,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
+            )
 
         elif args.command == "task-update":
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.list)
             patch = {}
             if args.title is not None:
                 patch["title"] = args.title
@@ -250,23 +287,33 @@ def _main(argv: list[str]) -> int:
             if not patch:
                 return _fail("usage", "task-update needs at least one field to change")
             gws_adapter.patch_task(
-                args.list, args.task, patch,
+                raw_id, args.task, patch,
                 gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
             )
 
         elif args.command == "task-complete":
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.list)
             gws_adapter.patch_task(
-                args.list, args.task,
+                raw_id, args.task,
                 {"status": "needsAction" if args.undo else "completed"},
                 gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
             )
 
         elif args.command == "task-delete":
-            gws_adapter.delete_task(args.list, args.task, gws_path=gws_path, expected_sha256=gws_sha256)
+            raw_id, cfg_dir, backend = _resolve_target(cfg, args.list)
+            gws_adapter.delete_task(
+                raw_id, args.task,
+                gws_path=gws_path, expected_sha256=gws_sha256,
+                config_dir=cfg_dir, keyring_backend=backend,
+            )
 
         else:
             return _fail("usage", f"unknown command {args.command}")
 
+    except LookupError as e:
+        return _fail("usage", str(e))
     except gws_adapter.AuthError as e:
         return _fail("auth", str(e))
     except gws_adapter.ApiError as e:

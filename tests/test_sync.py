@@ -480,5 +480,201 @@ class TestFieldCaps(unittest.TestCase):
         self.assertEqual(len(t["notes"]), MAX_NOTES_CHARS)
 
 
+MULTI_PROFILE_FAKE_GWS = """#!/usr/bin/env python3
+import json, os, sys
+
+args = sys.argv[1:]
+cfg_dir = os.environ.get("GOOGLE_WORKSPACE_CLI_CONFIG_DIR") or ""
+is_work = cfg_dir.endswith("gws-work")
+
+if args[0] == "auth" and args[1] == "status":
+    if is_work and os.environ.get("FAKE_WORK_AUTH") == "none":
+        print(json.dumps({"auth_method": "none", "token_cache_exists": False}))
+    else:
+        print(json.dumps({"auth_method": "oauth2", "token_cache_exists": True}))
+    sys.exit(0)
+
+service, resource, method = args[0], args[1], args[2]
+params = json.loads(args[args.index("--params") + 1]) if "--params" in args else {}
+
+if resource == "calendarList" and method == "list":
+    if is_work:
+        print(json.dumps({"items": [{"id": "work-cal", "summary": "Work Cal", "primary": True, "backgroundColor": "#FF0000"}]}))
+    else:
+        print(json.dumps({"items": [{"id": "primary", "summary": "Personal", "primary": True, "backgroundColor": "#00FF00"}]}))
+    sys.exit(0)
+
+if resource == "events" and method == "list":
+    ev_id = "w-ev1" if is_work else "p-ev1"
+    summary = "Work Meeting" if is_work else "Personal Event"
+    print(json.dumps({"items": [{
+        "id": ev_id, "summary": summary, "status": "confirmed",
+        "start": {"dateTime": "2026-08-20T09:00:00Z"},
+        "end": {"dateTime": "2026-08-20T10:00:00Z"},
+    }]}))
+    sys.exit(0)
+
+if resource == "tasklists" and method == "list":
+    if is_work:
+        print(json.dumps({"items": [{"id": "wtl", "title": "Work Tasks"}]}))
+    else:
+        print(json.dumps({"items": [{"id": "ptl", "title": "Personal Tasks"}]}))
+    sys.exit(0)
+
+if resource == "tasks" and method == "list":
+    if is_work:
+        print(json.dumps({"items": [{"id": "wt1", "title": "Ship PR", "status": "needsAction"}]}))
+    else:
+        print(json.dumps({"items": [{"id": "pt1", "title": "Buy milk", "status": "needsAction"}]}))
+    sys.exit(0)
+
+print(json.dumps({}))
+"""
+
+
+class TestMultiProfileConfig(unittest.TestCase):
+    def _base_cfg(self, profiles):
+        return {
+            "timezone": "UTC",
+            "pastDays": 7,
+            "futureDays": 60,
+            "gwsPath": "/usr/bin/gws",
+            "gwsSha256": "a" * 64,
+            "syncIntervalMin": 15,
+            "tasklistIds": [],
+            "profiles": profiles,
+        }
+
+    def test_scope_and_split_ids(self):
+        from sync.config import scope_id, split_scoped_id
+        self.assertEqual(scope_id(None, "abc"), "abc")
+        self.assertEqual(scope_id("work", "abc"), "p:work:abc")
+        self.assertEqual(split_scoped_id("p:work:abc:123"), ("work", "abc:123"))
+        self.assertEqual(split_scoped_id("plain-id"), (None, "plain-id"))
+        self.assertEqual(split_scoped_id("p:default:abc"), (None, "p:default:abc"))
+        self.assertEqual(split_scoped_id("p:bad id:abc"), (None, "p:bad id:abc"))
+        self.assertEqual(split_scoped_id("p:work:"), (None, "p:work:"))
+
+    def test_validate_profiles_accepts_valid(self):
+        from sync.config import validate_config
+        cfg = self._base_cfg([{
+            "id": "work",
+            "label": "Работа",
+            "configDir": "/home/user/.config/gws/profiles/work",
+            "keyringBackend": "file",
+            "syncEvents": False,
+            "syncTasks": True,
+        }])
+        self.assertEqual(validate_config(cfg), [])
+
+    def test_validate_profiles_rejects_invalid(self):
+        from sync.config import validate_config
+        bad_cases = [
+            "not-a-list",
+            [{"id": "default", "configDir": "/tmp/a"}],
+            [{"id": "bad/id", "configDir": "/tmp/a"}],
+            [{"id": "dup", "configDir": "/tmp/a"}, {"id": "dup", "configDir": "/tmp/b"}],
+            [{"id": "work", "configDir": "relative/path"}],
+            [{"id": "work", "configDir": "/tmp/../escape"}],
+            [{"id": "work", "configDir": "/tmp/a", "keyringBackend": "plain"}],
+            [{"id": "work", "configDir": "/tmp/a", "syncTasks": "yes"}],
+        ]
+        for bad in bad_cases:
+            with self.subTest(bad=bad):
+                self.assertTrue(validate_config(self._base_cfg(bad)))
+
+
+class TestMultiProfileSync(unittest.TestCase):
+    def _make_env(self, td: Path, sync_events=True, sync_tasks=True):
+        fake = td / "gws"
+        fake.write_text(MULTI_PROFILE_FAKE_GWS, encoding="utf-8")
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        work_dir = td / "gws-work"
+        work_dir.mkdir(exist_ok=True)
+        cfg = {
+            "timezone": "UTC",
+            "pastDays": 7,
+            "futureDays": 60,
+            "gwsPath": str(fake),
+            "gwsSha256": hashlib.sha256(fake.read_bytes()).hexdigest(),
+            "syncIntervalMin": 15,
+            "tasklistIds": [],
+            "profiles": [{
+                "id": "work",
+                "label": "Work",
+                "configDir": str(work_dir),
+                "keyringBackend": "file",
+                "syncEvents": sync_events,
+                "syncTasks": sync_tasks,
+            }],
+        }
+        return fake, cfg, td / "state.json"
+
+    def test_sync_events_and_tasks_across_profiles(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake, cfg, state_path = self._make_env(Path(td), sync_events=True, sync_tasks=True)
+            code = sync.run_sync(cfg, gws_path=str(fake), state_path=state_path)
+            self.assertEqual(code, 0)
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(validate_state(state), [])
+
+            cals = {c["id"]: c for c in state["calendars"]}
+            self.assertIn("primary", cals)
+            self.assertTrue(cals["primary"]["primary"])
+            self.assertIn("p:work:work-cal", cals)
+            self.assertFalse(cals["p:work:work-cal"]["primary"])
+            self.assertEqual(cals["p:work:work-cal"]["name"], "Work Cal (Work)")
+
+            tls = {t["id"]: t for t in state["tasklists"]}
+            self.assertIn("ptl", tls)
+            self.assertIn("p:work:wtl", tls)
+            self.assertEqual(tls["p:work:wtl"]["title"], "Work Tasks (Work)")
+
+            ev_cals = {e["calendarId"] for e in state["events"]}
+            self.assertEqual(ev_cals, {"primary", "p:work:work-cal"})
+            task_lists = {t["listId"] for t in state["tasks"]}
+            self.assertEqual(task_lists, {"ptl", "p:work:wtl"})
+
+    def test_sync_tasks_only_profile(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake, cfg, state_path = self._make_env(Path(td), sync_events=False, sync_tasks=True)
+            code = sync.run_sync(cfg, gws_path=str(fake), state_path=state_path)
+            self.assertEqual(code, 0)
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual([c["id"] for c in state["calendars"]], ["primary"])
+            self.assertEqual({t["id"] for t in state["tasklists"]}, {"ptl", "p:work:wtl"})
+            self.assertEqual({t["listId"] for t in state["tasks"]}, {"ptl", "p:work:wtl"})
+
+    def test_secondary_profile_auth_error_preserves_last_good(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake, cfg, state_path = self._make_env(Path(td), sync_events=True, sync_tasks=True)
+            self.assertEqual(sync.run_sync(cfg, gws_path=str(fake), state_path=state_path), 0)
+            with mock.patch.dict(os.environ, {"FAKE_WORK_AUTH": "none"}):
+                code = sync.run_sync(cfg, gws_path=str(fake), state_path=state_path)
+            self.assertEqual(code, 2)
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(state["syncStatus"]["state"], "auth")
+            self.assertIn("[work]", state["syncStatus"]["message"])
+            self.assertTrue(any(t["listId"] == "p:work:wtl" for t in state["tasks"]))
+
+    def test_reuse_discovery_preserves_and_filters_profiles(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake, cfg, state_path = self._make_env(Path(td), sync_events=True, sync_tasks=True)
+            self.assertEqual(sync.run_sync(cfg, gws_path=str(fake), state_path=state_path), 0)
+            cfg["profiles"][0]["syncEvents"] = False
+            code = sync.run_sync(cfg, gws_path=str(fake), state_path=state_path, check_auth=False, reuse_discovery=True)
+            self.assertEqual(code, 0)
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual([c["id"] for c in state["calendars"]], ["primary"])
+            self.assertEqual({t["id"] for t in state["tasklists"]}, {"ptl", "p:work:wtl"})
+
+    def test_dedupe_prefers_primary_account_over_scoped_profile(self):
+        ev_scoped = {"id": "shared", "calendarId": "p:work:cal", "dateKey": "2026-08-20"}
+        ev_primary = {"id": "shared", "calendarId": "user@example.com", "dateKey": "2026-08-20"}
+        out = sync.dedupe([ev_scoped, ev_primary])
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["calendarId"], "user@example.com")
+
+
 if __name__ == "__main__":
     unittest.main()

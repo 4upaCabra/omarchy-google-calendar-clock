@@ -57,11 +57,11 @@ if __package__ in (None, ""):
     if str(_ROOT) not in sys.path:
         sys.path.insert(0, str(_ROOT))
     from sync import gws_adapter
-    from sync.config import DEFAULT_CONFIG, load_config, validate_config
+    from sync.config import DEFAULT_CONFIG, load_config, scope_id, split_scoped_id, validate_config
     from sync.schema import clip, empty_state, normalize_event, normalize_task, utc_now, validate_state, valid_id
 else:
     from . import gws_adapter
-    from .config import DEFAULT_CONFIG, load_config, validate_config
+    from .config import DEFAULT_CONFIG, load_config, scope_id, split_scoped_id, validate_config
     from .schema import clip, empty_state, normalize_event, normalize_task, utc_now, validate_state, valid_id
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", "~/.local/state")).expanduser() / "parm.clock"
 STATE_PATH = STATE_DIR / "state.json"
@@ -122,6 +122,41 @@ def filter_tasklists(tasklists: list[dict], cfg: dict) -> list[dict]:
     return [tl for tl in tasklists if isinstance(tl, dict) and tl.get("id") in allow]
 
 
+def _active_profiles(cfg: dict) -> list[dict]:
+    """Return the default profile followed by configured extra profiles."""
+    profiles: list[dict] = [{
+        "id": None,
+        "label": "",
+        "configDir": None,
+        "keyringBackend": None,
+        "syncEvents": True,
+        "syncTasks": True,
+    }]
+    for prof in cfg.get("profiles") or []:
+        if not isinstance(prof, dict) or not prof.get("id") or not prof.get("configDir"):
+            continue
+        profiles.append({
+            "id": prof["id"],
+            "label": prof.get("label") if prof.get("label") not in (None, "") else prof["id"],
+            "configDir": prof["configDir"],
+            "keyringBackend": prof.get("keyringBackend") or "file",
+            "syncEvents": prof.get("syncEvents", True),
+            "syncTasks": prof.get("syncTasks", True),
+        })
+    return profiles
+
+
+def _label_suffix(name: str, label: str) -> str:
+    base = str(name or "")
+    if label:
+        return f"{base} ({label})"[:512]
+    return base[:512]
+
+
+def _tag_err(profile_id: Optional[str], msg: str) -> str:
+    return f"[{profile_id}] {msg}" if profile_id else msg
+
+
 def dedupe(events: list[dict]) -> list[dict]:
     """Remove duplicate events, keeping one record per event instance.
 
@@ -146,6 +181,10 @@ def dedupe(events: list[dict]) -> list[dict]:
             continue
         seen.add(key)
         unique.append(ev)
+    def _cal_rank(cal_id: object) -> tuple[int, str]:
+        s = str(cal_id or "")
+        return (1 if s.startswith("p:") else 0, s)
+
     winner_index: dict[tuple[str, str], int] = {}
     out: list[dict] = []
     for ev in unique:
@@ -153,7 +192,7 @@ def dedupe(events: list[dict]) -> list[dict]:
         key = (ev["id"], date_key if isinstance(date_key, str) else "")
         if key in winner_index:
             idx = winner_index[key]
-            if str(ev.get("calendarId") or "") < str(out[idx].get("calendarId") or ""):
+            if _cal_rank(ev.get("calendarId")) < _cal_rank(out[idx].get("calendarId")):
                 out[idx] = ev
             continue
         winner_index[key] = len(out)
@@ -353,12 +392,30 @@ def run_sync(
         finally:
             _release_sync_lock(lock)
 
+    profiles = _active_profiles(cfg)
+    profile_map = {p["id"]: p for p in profiles}
+    expected_sha256 = cfg.get("gwsSha256") or None
+
     try:
         # Auth check: any auth failure raises AuthError and we stop.
         if check_auth:
-            auth = gws_adapter.auth_status(exe, cfg.get("gwsSha256") or None)
-            if auth.get("auth_method") in (None, "none"):
-                raise gws_adapter.AuthError("not authenticated — run `gws auth login`")
+            for prof in profiles:
+                if not prof["syncEvents"] and not prof["syncTasks"]:
+                    continue
+                pid = prof["id"]
+                try:
+                    auth = gws_adapter.auth_status(
+                        exe,
+                        expected_sha256,
+                        config_dir=prof["configDir"],
+                        keyring_backend=prof["keyringBackend"],
+                    )
+                except gws_adapter.AuthError as e:
+                    raise gws_adapter.AuthError(_tag_err(pid, str(e)), e.code) from None
+                if auth.get("auth_method") in (None, "none"):
+                    raise gws_adapter.AuthError(
+                        _tag_err(pid, "not authenticated — run `gws auth login`")
+                    )
 
         if reuse_discovery:
             prior = load_last_good(target)
@@ -366,14 +423,71 @@ def run_sync(
                 # No prior state to lean on — fall back to full discovery.
                 reuse_discovery = False
             else:
-                calendars = prior.get("calendars", [])
-                tasklists = prior.get("tasklists", [])
+                calendars = [
+                    c for c in prior.get("calendars", [])
+                    if isinstance(c, dict)
+                    and valid_id(c.get("id"))
+                    and (prof := profile_map.get(split_scoped_id(c["id"])[0])) is not None
+                    and prof["syncEvents"]
+                ]
+                tasklists = [
+                    t for t in prior.get("tasklists", [])
+                    if isinstance(t, dict)
+                    and valid_id(t.get("id"))
+                    and (prof := profile_map.get(split_scoped_id(t["id"])[0])) is not None
+                    and prof["syncTasks"]
+                ]
 
         if not reuse_discovery:
-            raw_calendars = gws_adapter.list_calendars(exe, cfg.get("gwsSha256") or None)
-            calendars = filter_calendars(raw_calendars, cfg)
-            raw_tasklists = gws_adapter.list_tasklists(exe, cfg.get("gwsSha256") or None)
-            tasklists = filter_tasklists(raw_tasklists, cfg)
+            calendars = []
+            raw_tasklists_all: list[dict] = []
+            for prof in profiles:
+                pid = prof["id"]
+                cfg_dir = prof["configDir"]
+                backend = prof["keyringBackend"]
+                try:
+                    if prof["syncEvents"]:
+                        raw_calendars = gws_adapter.list_calendars(
+                            exe, expected_sha256,
+                            config_dir=cfg_dir, keyring_backend=backend,
+                        )
+                        for cal in filter_calendars(raw_calendars, cfg):
+                            raw_id = cal.get("id")
+                            if not valid_id(raw_id):
+                                continue
+                            if pid is not None:
+                                scoped_cal = dict(cal)
+                                scoped_cal["id"] = scope_id(pid, raw_id)
+                                base_name = cal.get("summary") or cal.get("summaryOverride") or cal.get("name") or raw_id
+                                scoped_cal["summary"] = _label_suffix(base_name, prof["label"])
+                                scoped_cal["primary"] = False
+                                calendars.append(scoped_cal)
+                            else:
+                                calendars.append(cal)
+                    if prof["syncTasks"]:
+                        raw_tasklists = gws_adapter.list_tasklists(
+                            exe, expected_sha256,
+                            config_dir=cfg_dir, keyring_backend=backend,
+                        )
+                        for tl in raw_tasklists:
+                            if not isinstance(tl, dict):
+                                continue
+                            raw_id = tl.get("id")
+                            if not valid_id(raw_id):
+                                continue
+                            if pid is not None:
+                                scoped_tl = dict(tl)
+                                scoped_tl["id"] = scope_id(pid, raw_id)
+                                base_title = tl.get("title") or raw_id
+                                scoped_tl["title"] = _label_suffix(base_title, prof["label"])
+                                raw_tasklists_all.append(scoped_tl)
+                            else:
+                                raw_tasklists_all.append(tl)
+                except gws_adapter.AuthError as e:
+                    raise gws_adapter.AuthError(_tag_err(pid, str(e)), e.code) from None
+                except gws_adapter.ApiError as e:
+                    raise gws_adapter.ApiError(_tag_err(pid, str(e)), e.code) from None
+            tasklists = filter_tasklists(raw_tasklists_all, cfg)
 
         calendars = [c for c in calendars if isinstance(c, dict) and valid_id(c.get("id"))]
         tasklists = [t for t in tasklists if isinstance(t, dict) and valid_id(t.get("id"))]
@@ -397,50 +511,64 @@ def run_sync(
 
         events: list[dict] = []
 
-        def _fetch_events(cal_id: str) -> list[dict]:
+        def _fetch_events(scoped_cal_id: str) -> list[dict]:
             out: list[dict] = []
+            pid, raw_cal_id = split_scoped_id(scoped_cal_id)
+            prof = profile_map.get(pid)
+            if prof is None:
+                return out
             try:
                 for raw in gws_adapter.list_events(
-                    cal_id, time_min, time_max, gws_path=exe,
-                    expected_sha256=cfg.get("gwsSha256") or None,
+                    raw_cal_id, time_min, time_max, gws_path=exe,
+                    expected_sha256=expected_sha256,
+                    config_dir=prof["configDir"],
+                    keyring_backend=prof["keyringBackend"],
                 ):
                     if not isinstance(raw, dict):
-                        print(f"warning: calendar {cal_id} returned a non-object event; skipped", file=sys.stderr)
+                        print(f"warning: calendar {scoped_cal_id} returned a non-object event; skipped", file=sys.stderr)
                         continue
                     if raw.get("status") == "cancelled":
                         continue
-                    normalized = normalize_event(raw, cal_id, timezone)
+                    normalized = normalize_event(raw, scoped_cal_id, timezone)
                     if valid_id(normalized.get("id")):
                         out.append(normalized)
                     else:
-                        print(f"warning: calendar {cal_id} returned an event without a string id; skipped", file=sys.stderr)
-            except (gws_adapter.AuthError, gws_adapter.ApiError):
+                        print(f"warning: calendar {scoped_cal_id} returned an event without a string id; skipped", file=sys.stderr)
+            except gws_adapter.AuthError as e:
                 # Auth/API failures must NOT be swallowed: swallowing them here
                 # would let an expired token (check_auth=False refresh) write an
                 # empty "ok" state over the last-good state. Re-raise so the
                 # outer handler preserves last-good.
-                raise
+                raise gws_adapter.AuthError(_tag_err(pid, str(e)), e.code) from None
+            except gws_adapter.ApiError as e:
+                raise gws_adapter.ApiError(_tag_err(pid, str(e)), e.code) from None
             except gws_adapter.GwsError as e:
                 # One calendar failing transiently (timeout, discovery, or a
                 # response over the adapter's byte/page/item caps) should not
                 # abort the whole sync; that calendar is skipped, with a
                 # stderr note for the journal.
-                print(f"warning: calendar {cal_id} skipped: {e}", file=sys.stderr)
+                print(f"warning: calendar {scoped_cal_id} skipped: {e}", file=sys.stderr)
             return out
 
-        def _fetch_tasks(tl_id: str) -> list[dict]:
+        def _fetch_tasks(scoped_tl_id: str) -> list[dict]:
             out: list[dict] = []
+            pid, raw_tl_id = split_scoped_id(scoped_tl_id)
+            prof = profile_map.get(pid)
+            if prof is None:
+                return out
             try:
                 for raw in gws_adapter.list_tasks(
-                    tl_id, due_max=time_max, show_completed=True, gws_path=exe,
-                    expected_sha256=cfg.get("gwsSha256") or None,
+                    raw_tl_id, due_max=time_max, show_completed=True, gws_path=exe,
+                    expected_sha256=expected_sha256,
+                    config_dir=prof["configDir"],
+                    keyring_backend=prof["keyringBackend"],
                 ):
                     if not isinstance(raw, dict):
-                        print(f"warning: tasklist {tl_id} returned a non-object task; skipped", file=sys.stderr)
+                        print(f"warning: tasklist {scoped_tl_id} returned a non-object task; skipped", file=sys.stderr)
                         continue
-                    normalized = normalize_task(raw, tl_id)
+                    normalized = normalize_task(raw, scoped_tl_id)
                     if not valid_id(normalized.get("id")):
-                        print(f"warning: tasklist {tl_id} returned a task without a string id; skipped", file=sys.stderr)
+                        print(f"warning: tasklist {scoped_tl_id} returned a task without a string id; skipped", file=sys.stderr)
                         continue
                     # Recent-only filter for completed tasks: keep completed only if
                     # completed within last 30 days, to avoid syncing hundreds of
@@ -460,10 +588,12 @@ def run_sync(
                             except Exception:
                                 pass
                     out.append(normalized)
-            except (gws_adapter.AuthError, gws_adapter.ApiError):
-                raise
+            except gws_adapter.AuthError as e:
+                raise gws_adapter.AuthError(_tag_err(pid, str(e)), e.code) from None
+            except gws_adapter.ApiError as e:
+                raise gws_adapter.ApiError(_tag_err(pid, str(e)), e.code) from None
             except gws_adapter.GwsError as e:
-                print(f"warning: tasklist {tl_id} skipped: {e}", file=sys.stderr)
+                print(f"warning: tasklist {scoped_tl_id} skipped: {e}", file=sys.stderr)
             return out
 
         pool = ThreadPoolExecutor(max_workers=6)

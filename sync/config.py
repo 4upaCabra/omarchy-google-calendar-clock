@@ -66,7 +66,47 @@ DEFAULT_CONFIG = {
     "gwsSha256": "",
     "syncIntervalMin": 15,
     "tasklistIds": [],  # empty = all tasklists
+    "profiles": [],  # extra gws profiles: [{id, label, configDir, keyringBackend, syncEvents, syncTasks}]
 }
+
+MAX_PROFILES = 10
+PROFILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+VALID_KEYRING_BACKENDS = ("file", "keyring")
+
+
+def scope_id(profile_id: Optional[str], raw_id: str) -> str:
+    """Prefix an id with ``p:<profile_id>:`` for non-default profiles."""
+    if not profile_id:
+        return raw_id
+    return f"p:{profile_id}:{raw_id}"
+
+
+def split_scoped_id(scoped_id: str) -> tuple[Optional[str], str]:
+    """Split ``p:<profile_id>:<raw_id>`` into ``(profile_id, raw_id)``.
+
+    Unprefixed ids (or malformed prefixes) belong to the default profile and
+    are returned unchanged as ``(None, scoped_id)``.
+    """
+    if isinstance(scoped_id, str) and scoped_id.startswith("p:"):
+        parts = scoped_id.split(":", 2)
+        if (
+            len(parts) == 3
+            and PROFILE_ID_RE.fullmatch(parts[1])
+            and parts[1] != "default"
+            and parts[2]
+        ):
+            return parts[1], parts[2]
+    return None, scoped_id
+
+
+def find_profile(cfg: dict, profile_id: Optional[str]) -> Optional[dict]:
+    """Return the configured profile dict matching ``profile_id``, else None."""
+    if not profile_id:
+        return None
+    for prof in cfg.get("profiles") or []:
+        if isinstance(prof, dict) and prof.get("id") == profile_id:
+            return prof
+    return None
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "parm.clock"
 CONFIG_PATH = CONFIG_DIR / "config.json"
@@ -83,6 +123,8 @@ def load_config(path: Optional[Path] = None) -> dict:
     auto-detected timezone).
     """
     cfg = dict(DEFAULT_CONFIG)
+    cfg["tasklistIds"] = list(DEFAULT_CONFIG["tasklistIds"])
+    cfg["profiles"] = list(DEFAULT_CONFIG["profiles"])
     target = Path(path) if path else CONFIG_PATH
     try:
         # Bounded single-open read; see MAX_CONFIG_BYTES above.
@@ -145,6 +187,44 @@ def validate_config(cfg: dict) -> list[str]:
 
     if not isinstance(cfg.get("tasklistIds"), list):
         errors.append("tasklistIds must be a list")
+
+    profiles = cfg.get("profiles", [])
+    if not isinstance(profiles, list):
+        errors.append("profiles must be a list")
+    elif len(profiles) > MAX_PROFILES:
+        errors.append(f"profiles must contain at most {MAX_PROFILES} entries")
+    else:
+        seen_ids: set[str] = set()
+        for i, prof in enumerate(profiles):
+            prefix = f"profiles[{i}]"
+            if not isinstance(prof, dict):
+                errors.append(f"{prefix} must be an object")
+                continue
+            pid = prof.get("id")
+            if not isinstance(pid, str) or not PROFILE_ID_RE.fullmatch(pid):
+                errors.append(f"{prefix}.id must match {PROFILE_ID_RE.pattern}")
+            elif pid == "default":
+                errors.append(f"{prefix}.id cannot be 'default'")
+            elif pid in seen_ids:
+                errors.append(f"{prefix}.id duplicates {pid!r}")
+            else:
+                seen_ids.add(pid)
+            cfg_dir = prof.get("configDir")
+            if not isinstance(cfg_dir, str) or not cfg_dir:
+                errors.append(f"{prefix}.configDir must be a non-empty string")
+            elif not os.path.isabs(cfg_dir):
+                errors.append(f"{prefix}.configDir must be an absolute path")
+            elif ".." in Path(cfg_dir).parts:
+                errors.append(f"{prefix}.configDir must not contain '..'")
+            label = prof.get("label")
+            if label is not None and (not isinstance(label, str) or len(label) > 64):
+                errors.append(f"{prefix}.label must be a string up to 64 characters")
+            backend = prof.get("keyringBackend")
+            if backend not in (None, "") and backend not in VALID_KEYRING_BACKENDS:
+                errors.append(f"{prefix}.keyringBackend must be one of {VALID_KEYRING_BACKENDS}")
+            for flag in ("syncEvents", "syncTasks"):
+                if flag in prof and not isinstance(prof.get(flag), bool):
+                    errors.append(f"{prefix}.{flag} must be a boolean")
 
     return errors
 

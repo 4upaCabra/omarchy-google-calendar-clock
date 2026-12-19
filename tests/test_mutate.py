@@ -21,7 +21,11 @@ log = os.environ.get("GWS_LOG", "/tmp/gws_calls.jsonl")
 
 args = sys.argv[1:]
 with open(log, "a") as f:
-    f.write(json.dumps(args) + "\\n")
+    f.write(json.dumps({
+        "args": args,
+        "config_dir": os.environ.get("GOOGLE_WORKSPACE_CLI_CONFIG_DIR"),
+        "keyring_backend": os.environ.get("GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND"),
+    }) + "\\n")
 
 if args[0] == "auth" and args[1] == "status":
     print(json.dumps({"auth_method": "oauth2", "token_cache_exists": True}))
@@ -72,30 +76,40 @@ class TestMutate(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
-    def _env(self):
+    def _env(self, profiles=None):
         e = dict(os.environ)
         e["GWS_LOG"] = str(self.log)
         e["XDG_STATE_HOME"] = str(self.dir / "xdg-state")
         # Point load_config() at a temp config naming the fake gws.
         cfg_dir = self.dir / "config" / "parm.clock"
         cfg_dir.mkdir(parents=True, exist_ok=True)
+        cfg = {
+            "gwsPath": str(self.fake),
+            "gwsSha256": hashlib.sha256(self.fake.read_bytes()).hexdigest(),
+            "timezone": "Asia/Kolkata",
+        }
+        if profiles is not None:
+            cfg["profiles"] = profiles
         (cfg_dir / "config.json").write_text(
-            json.dumps({"gwsPath": str(self.fake), "gwsSha256": hashlib.sha256(self.fake.read_bytes()).hexdigest(), "timezone": "Asia/Kolkata"}),
+            json.dumps(cfg),
             encoding="utf-8",
         )
         e["XDG_CONFIG_HOME"] = str(self.dir / "config")
         return e
 
-    def _run(self, *args):
+    def _run(self, *args, profiles=None):
         return subprocess.run(
             [sys.executable, str(ROOT / "sync" / "mutate.py"), *args],
-            capture_output=True, text=True, env=self._env(), timeout=60,
+            capture_output=True, text=True, env=self._env(profiles=profiles), timeout=60,
         )
 
-    def _calls(self):
+    def _raw_calls(self):
         if not self.log.exists():
             return []
         return [json.loads(l) for l in self.log.read_text().splitlines()]
+
+    def _calls(self):
+        return [c["args"] for c in self._raw_calls()]
 
     def _method_calls(self, method):
         """Calls of the form [service, resource, method, ...]."""
@@ -364,6 +378,93 @@ class TestMutate(unittest.TestCase):
         self._assert_usage_rejected(
             "at least one field",
             "task-update", "--list", "default", "--task", "t1")
+
+    def _work_profiles(self):
+        return [{
+            "id": "work",
+            "label": "Work",
+            "configDir": str(self.dir / "gws-work"),
+            "keyringBackend": "file",
+            "syncEvents": True,
+            "syncTasks": True,
+        }]
+
+    def _raw_method_calls(self, method):
+        return [c for c in self._raw_calls() if len(c["args"]) >= 3 and c["args"][2] == method]
+
+    def test_task_mutations_route_to_profile(self):
+        self._write_state()
+        profiles = self._work_profiles()
+        work_dir = profiles[0]["configDir"]
+
+        r = self._run("task-add", "--list", "p:work:list-1", "--title", "Report", profiles=profiles)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ins = self._raw_method_calls("insert")
+        self.assertEqual(len(ins), 1)
+        self.assertEqual(ins[0]["config_dir"], work_dir)
+        self.assertEqual(ins[0]["keyring_backend"], "file")
+        self.assertEqual(json.loads(ins[0]["args"][ins[0]["args"].index("--params") + 1])["tasklist"], "list-1")
+
+        self.log.unlink()
+        r = self._run("task-update", "--list", "p:work:list-1", "--task", "t9", "--title", "Updated", profiles=profiles)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        upd = self._raw_method_calls("patch")
+        self.assertEqual(len(upd), 1)
+        self.assertEqual(upd[0]["config_dir"], work_dir)
+        params = json.loads(upd[0]["args"][upd[0]["args"].index("--params") + 1])
+        self.assertEqual(params["tasklist"], "list-1")
+        self.assertEqual(params["task"], "t9")
+
+        self.log.unlink()
+        r = self._run("task-complete", "--list", "p:work:list-1", "--task", "t9", profiles=profiles)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        comp = self._raw_method_calls("patch")
+        self.assertEqual(len(comp), 1)
+        self.assertEqual(comp[0]["config_dir"], work_dir)
+        self.assertEqual(json.loads(comp[0]["args"][comp[0]["args"].index("--params") + 1])["tasklist"], "list-1")
+
+        self.log.unlink()
+        r = self._run("task-delete", "--list", "p:work:list-1", "--task", "t9", profiles=profiles)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        dels = self._raw_method_calls("delete")
+        self.assertEqual(len(dels), 1)
+        self.assertEqual(dels[0]["config_dir"], work_dir)
+        self.assertEqual(json.loads(dels[0]["args"][dels[0]["args"].index("--params") + 1])["tasklist"], "list-1")
+
+    def test_event_mutations_route_to_profile(self):
+        self._write_state()
+        profiles = self._work_profiles()
+        work_dir = profiles[0]["configDir"]
+
+        r = self._run("event-update", "--calendar", "p:work:work@example.com", "--event", "ev1", "--title", "Standup", profiles=profiles)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        upd = self._raw_method_calls("patch")
+        self.assertEqual(len(upd), 1)
+        self.assertEqual(upd[0]["config_dir"], work_dir)
+        self.assertEqual(json.loads(upd[0]["args"][upd[0]["args"].index("--params") + 1])["calendarId"], "work@example.com")
+
+        self.log.unlink()
+        r = self._run("event-delete", "--calendar", "p:work:work@example.com", "--event", "ev1", profiles=profiles)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        dels = self._raw_method_calls("delete")
+        self.assertEqual(len(dels), 1)
+        self.assertEqual(dels[0]["config_dir"], work_dir)
+        self.assertEqual(json.loads(dels[0]["args"][dels[0]["args"].index("--params") + 1])["calendarId"], "work@example.com")
+
+    def test_unknown_profile_rejected_with_exit_4(self):
+        r = self._run("task-add", "--list", "p:ghost:list-1", "--title", "Nope", profiles=self._work_profiles())
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("unknown profile: ghost", r.stderr)
+
+    def test_unscoped_id_uses_default_profile(self):
+        self._write_state()
+        r = self._run("task-add", "--list", "default", "--title", "Personal", profiles=self._work_profiles())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ins = self._raw_method_calls("insert")
+        self.assertEqual(len(ins), 1)
+        self.assertIsNone(ins[0]["config_dir"])
+        self.assertIsNone(ins[0]["keyring_backend"])
+        self.assertEqual(json.loads(ins[0]["args"][ins[0]["args"].index("--params") + 1])["tasklist"], "default")
 
 
 if __name__ == "__main__":

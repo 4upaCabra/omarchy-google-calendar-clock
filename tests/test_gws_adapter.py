@@ -214,6 +214,39 @@ class TestGwsAdapter(unittest.TestCase):
         t = gws_adapter.patch_task("default", "t1", {"status": "completed"}, gws_path=self._gws())
         self.assertEqual(t["status"], "completed")
 
+    def test_build_env_none_by_default(self):
+        self.assertIsNone(gws_adapter._build_env())
+        self.assertIsNone(gws_adapter._build_env(None, None))
+
+    def test_run_passes_profile_env(self):
+        captured = {}
+
+        def fake_run_capped(cmd, *, timeout, env=None):
+            captured["env"] = env
+            return 0, '{"ok": true}', ""
+
+        with mock.patch.object(gws_adapter, "_run_capped", side_effect=fake_run_capped):
+            gws_adapter.run(
+                "tasks", "tasklists", "list",
+                gws_path=self._gws(),
+                config_dir="/tmp/gws-work",
+                keyring_backend="file",
+            )
+        self.assertIsNotNone(captured["env"])
+        self.assertEqual(captured["env"]["GOOGLE_WORKSPACE_CLI_CONFIG_DIR"], "/tmp/gws-work")
+        self.assertEqual(captured["env"]["GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND"], "file")
+
+    def test_run_omits_env_override_when_unset(self):
+        captured = {}
+
+        def fake_run_capped(cmd, *, timeout, env=None):
+            captured["env"] = env
+            return 0, '{"ok": true}', ""
+
+        with mock.patch.object(gws_adapter, "_run_capped", side_effect=fake_run_capped):
+            gws_adapter.run("tasks", "tasklists", "list", gws_path=self._gws())
+        self.assertIsNone(captured["env"])
+
 
 if __name__ == "__main__":
     unittest.main()

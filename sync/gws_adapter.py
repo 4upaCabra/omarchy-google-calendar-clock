@@ -112,7 +112,27 @@ def _extract_error(raw: str) -> dict:
     return {}
 
 
-def _run_capped(cmd: list[str], *, timeout: float) -> tuple[int, str, str]:
+def _build_env(
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> Optional[dict[str, str]]:
+    """Build subprocess environment overriding gws profile settings."""
+    if not config_dir and not keyring_backend:
+        return None
+    env = dict(os.environ)
+    if config_dir:
+        env["GOOGLE_WORKSPACE_CLI_CONFIG_DIR"] = config_dir
+    if keyring_backend:
+        env["GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND"] = keyring_backend
+    return env
+
+
+def _run_capped(
+    cmd: list[str],
+    *,
+    timeout: float,
+    env: Optional[dict[str, str]] = None,
+) -> tuple[int, str, str]:
     """Run ``cmd`` capturing both streams with a hard per-stream byte cap.
 
     ``subprocess.run(capture_output=True)`` buffers unbounded output. Here a
@@ -121,7 +141,7 @@ def _run_capped(cmd: list[str], *, timeout: float) -> tuple[int, str, str]:
     """
     deadline = time.monotonic() + timeout
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, env=env)
     except FileNotFoundError:
         raise GwsNotFound(f"gws not found at {cmd[0]}") from None
 
@@ -179,6 +199,8 @@ def run(
     *,
     gws_path: Optional[str] = None,
     expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
     timeout: float = 120.0,
 ) -> dict:
     """Invoke ``gws <service> <resource> <method>`` and return parsed JSON.
@@ -198,7 +220,9 @@ def run(
         cmd += ["--json", json.dumps(body)]
 
     try:
-        proc_returncode, stdout_raw, stderr_raw = _run_capped(cmd, timeout=timeout)
+        proc_returncode, stdout_raw, stderr_raw = _run_capped(
+            cmd, timeout=timeout, env=_build_env(config_dir, keyring_backend)
+        )
     except subprocess.TimeoutExpired:
         raise GwsError(f"gws {service} {resource} {method} timed out", "timeout") from None
 
@@ -246,7 +270,13 @@ def _looks_like_json(text: str) -> bool:
 # Typed helpers for the exact resources we use.
 # ---------------------------------------------------------------------------
 
-def auth_status(gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def auth_status(
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    *,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws auth status`` -> dict with ``auth_method`` (may be ``none``).
 
     Note: this is a two-word subcommand (``gws auth status``), not the usual
@@ -254,7 +284,11 @@ def auth_status(gws_path: Optional[str] = None, expected_sha256: Optional[str] =
     unauthenticated — callers must inspect ``auth_method``.
     """
     exe = _find_gws(gws_path, expected_sha256)
-    returncode, out, err_out = _run_capped([exe, "auth", "status"], timeout=30.0)
+    returncode, out, err_out = _run_capped(
+        [exe, "auth", "status"],
+        timeout=30.0,
+        env=_build_env(config_dir, keyring_backend),
+    )
     payload = (out or err_out).strip()
     if returncode != 0:
         err = _extract_error(out) or _extract_error(err_out)
@@ -279,6 +313,8 @@ def _list_all(
     *,
     gws_path: Optional[str] = None,
     expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
 ) -> list[dict]:
     """Page through a gws ``list`` method until ``nextPageToken`` is exhausted.
 
@@ -298,7 +334,16 @@ def _list_all(
         p = dict(params)
         if page_token:
             p["pageToken"] = page_token
-        data = run(service, resource, method, params=p, gws_path=gws_path, expected_sha256=expected_sha256)
+        data = run(
+            service,
+            resource,
+            method,
+            params=p,
+            gws_path=gws_path,
+            expected_sha256=expected_sha256,
+            config_dir=config_dir,
+            keyring_backend=keyring_backend,
+        )
         if not isinstance(data, dict):
             return items
         page_items = data.get("items", []) or []
@@ -316,9 +361,19 @@ def _list_all(
             return items
 
 
-def list_calendars(gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> list[dict]:
+def list_calendars(
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    *,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> list[dict]:
     """``gws calendar calendarList list`` -> list of CalendarListEntry dicts."""
-    return _list_all("calendar", "calendarList", "list", {}, gws_path=gws_path, expected_sha256=expected_sha256)
+    return _list_all(
+        "calendar", "calendarList", "list", {},
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
 def list_events(
@@ -330,6 +385,8 @@ def list_events(
     order_by: str = "startTime",
     gws_path: Optional[str] = None,
     expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
 ) -> list[dict]:
     """``gws calendar events list`` within [timeMin, timeMax)."""
     params = {
@@ -340,12 +397,26 @@ def list_events(
         "orderBy": order_by,
         "maxResults": 2500,
     }
-    return _list_all("calendar", "events", "list", params, gws_path=gws_path, expected_sha256=expected_sha256)
+    return _list_all(
+        "calendar", "events", "list", params,
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def list_tasklists(gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> list[dict]:
+def list_tasklists(
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    *,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> list[dict]:
     """``gws tasks tasklists list`` -> list of TaskList dicts."""
-    return _list_all("tasks", "tasklists", "list", {"maxResults": 100}, gws_path=gws_path, expected_sha256=expected_sha256)
+    return _list_all(
+        "tasks", "tasklists", "list", {"maxResults": 100},
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
 def list_tasks(
@@ -356,6 +427,8 @@ def list_tasks(
     show_completed: bool = False,
     gws_path: Optional[str] = None,
     expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
 ) -> list[dict]:
     """``gws tasks tasks list`` for one task list."""
     params: dict[str, Any] = {
@@ -367,41 +440,138 @@ def list_tasks(
         params["dueMin"] = due_min
     if due_max:
         params["dueMax"] = due_max
-    return _list_all("tasks", "tasks", "list", params, gws_path=gws_path, expected_sha256=expected_sha256)
+    return _list_all(
+        "tasks", "tasks", "list", params,
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
 # Write operations (used by the CRUD wiring in a later phase).
 
-def insert_event(calendar_id: str, event: dict, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def insert_event(
+    calendar_id: str,
+    event: dict,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws calendar events insert``."""
-    return run("calendar", "events", "insert", params={"calendarId": calendar_id}, body=event, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "calendar", "events", "insert",
+        params={"calendarId": calendar_id}, body=event,
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def patch_event(calendar_id: str, event_id: str, patch: dict, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def patch_event(
+    calendar_id: str,
+    event_id: str,
+    patch: dict,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws calendar events patch``."""
-    return run("calendar", "events", "patch", params={"calendarId": calendar_id, "eventId": event_id}, body=patch, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "calendar", "events", "patch",
+        params={"calendarId": calendar_id, "eventId": event_id}, body=patch,
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def delete_event(calendar_id: str, event_id: str, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def delete_event(
+    calendar_id: str,
+    event_id: str,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws calendar events delete``."""
-    return run("calendar", "events", "delete", params={"calendarId": calendar_id, "eventId": event_id}, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "calendar", "events", "delete",
+        params={"calendarId": calendar_id, "eventId": event_id},
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def quick_add_event(calendar_id: str, text: str, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def quick_add_event(
+    calendar_id: str,
+    text: str,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws calendar events quickAdd``."""
-    return run("calendar", "events", "quickAdd", params={"calendarId": calendar_id, "text": text}, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "calendar", "events", "quickAdd",
+        params={"calendarId": calendar_id, "text": text},
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def insert_task(tasklist_id: str, task: dict, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def insert_task(
+    tasklist_id: str,
+    task: dict,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws tasks tasks insert``."""
-    return run("tasks", "tasks", "insert", params={"tasklist": tasklist_id}, body=task, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "tasks", "tasks", "insert",
+        params={"tasklist": tasklist_id}, body=task,
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def patch_task(tasklist_id: str, task_id: str, patch: dict, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def patch_task(
+    tasklist_id: str,
+    task_id: str,
+    patch: dict,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws tasks tasks patch``."""
-    return run("tasks", "tasks", "patch", params={"tasklist": tasklist_id, "task": task_id}, body=patch, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "tasks", "tasks", "patch",
+        params={"tasklist": tasklist_id, "task": task_id}, body=patch,
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
 
 
-def delete_task(tasklist_id: str, task_id: str, *, gws_path: Optional[str] = None, expected_sha256: Optional[str] = None) -> dict:
+def delete_task(
+    tasklist_id: str,
+    task_id: str,
+    *,
+    gws_path: Optional[str] = None,
+    expected_sha256: Optional[str] = None,
+    config_dir: Optional[str] = None,
+    keyring_backend: Optional[str] = None,
+) -> dict:
     """``gws tasks tasks delete``."""
-    return run("tasks", "tasks", "delete", params={"tasklist": tasklist_id, "task": task_id}, gws_path=gws_path, expected_sha256=expected_sha256)
+    return run(
+        "tasks", "tasks", "delete",
+        params={"tasklist": tasklist_id, "task": task_id},
+        gws_path=gws_path, expected_sha256=expected_sha256,
+        config_dir=config_dir, keyring_backend=keyring_backend,
+    )
